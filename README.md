@@ -1,8 +1,8 @@
-# Fashion-MNIST Vision Benchmark: From Classical ML to CNNs
+# Vestra: Apparel Classification Benchmarks
 
 **English** | [简体中文](README.zh-CN.md)
 
-A runnable deep-learning starter project that compares **logistic regression, linear SVM and random forest** against a **convolutional neural network (CNN)** on the same dataset with an identical evaluation protocol, producing reproducible training curves, confusion matrices, error analyses and inference examples.
+A runnable deep-learning starter project on the **Fashion-MNIST** dataset that compares **logistic regression, linear SVM and random forest** against a **convolutional neural network (CNN)** on the same split with an identical evaluation protocol, producing reproducible training curves, confusion matrices, error analyses and inference examples.
 
 Stack: Python · TensorFlow / Keras · scikit-learn · Matplotlib
 
