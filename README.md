@@ -155,4 +155,4 @@ Training strategy:
 
 ## Data Source
 
-Fashion-MNIST: Xiao, Rasul & Vollgraf, *Fashion-MNIST: a Novel Image Dataset for Benchmarking Machine Learning Algorithms*, 2017. The dataset is downloaded and cached automatically via `tf.keras.datasets.fashion_mnist`.
+Vestra-MNIST: Xiao, Rasul & Vollgraf, *Fashion-MNIST: a Novel Image Dataset for Benchmarking Machine Learning Algorithms*, 2017. The dataset is downloaded and cached automatically via `tf.keras.datasets.fashion_mnist`.
