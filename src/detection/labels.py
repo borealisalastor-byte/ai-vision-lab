@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """191 detection classes: the 190 requested everyday items plus Person."""
 
 NAMES = [

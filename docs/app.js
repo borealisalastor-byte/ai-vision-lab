@@ -1,5 +1,6 @@
 let CLASS_EN = [];
 let CLASS_ZH = {};
+let COCO_MAP = {};
 
 const COLORS = ["#3b82f6", "#f59e0b", "#10b981", "#ef4444", "#8b5cf6", "#06b6d4",
   "#eab308", "#14b8a6", "#d946ef", "#22c55e", "#f97316", "#64748b"];
@@ -143,12 +144,14 @@ function ensureOrt() {
 }
 
 async function loadClasses() {
-  const [en, zh] = await Promise.all([
+  const [en, zh, map] = await Promise.all([
     fetch("assets/classes.json").then((r) => r.json()),
     fetch("assets/classes_zh.json").then((r) => r.json()),
+    fetch("assets/coco_map.json").then((r) => r.json()),
   ]);
   CLASS_EN = en;
   CLASS_ZH = zh;
+  COCO_MAP = map;
 }
 
 async function init() {
@@ -329,19 +332,17 @@ async function run(image, { cache = true } = {}) {
     ]);
     const elapsed = performance.now() - started;
 
-    const detections = decode(worldOut.output0, worldIn.scale, worldIn.padX, worldIn.padY, threshold, 0.45);
-    const personId = CLASS_EN.indexOf("Person");
-    if (personId >= 0) {
-      const personProbs = decode(cocoOut.output0, cocoIn.scale, cocoIn.padX, cocoIn.padY, threshold, 0.45)
-        .filter((d) => d.cls === 0)
-        .map((d) => ({ ...d, cls: personId }));
-      for (const person of personProbs) {
-        const duplicate = detections.some((d) => d.cls === personId && iou(d.box, person.box) > 0.5);
-        if (!duplicate) detections.push(person);
-      }
-      detections.sort((a, b) => b.score - a.score);
+    const worldDets = decode(worldOut.output0, worldIn.scale, worldIn.padX, worldIn.padY, threshold, 0.45);
+    const cocoDets = decode(cocoOut.output0, cocoIn.scale, cocoIn.padX, cocoIn.padY, threshold, 0.45)
+      .map((d) => ({ ...d, cls: COCO_MAP[d.cls] }))
+      .filter((d) => typeof d.cls === "number");
+    const merged = worldDets.slice();
+    for (const det of cocoDets) {
+      const duplicate = merged.some((other) => other.cls === det.cls && iou(other.box, det.box) > 0.5);
+      if (!duplicate) merged.push(det);
     }
-    state.detections = detections;
+    merged.sort((a, b) => b.score - a.score);
+    state.detections = merged;
     state.elapsed = elapsed;
     el.latency.textContent = t("latency", { ms: elapsed.toFixed(1) });
     el.count.textContent = state.detections.length;

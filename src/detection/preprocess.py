@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Letterbox preprocessing that matches the Ultralytics export contract."""
 
 from __future__ import annotations

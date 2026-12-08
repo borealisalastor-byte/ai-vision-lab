@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Decode YOLO11 raw output into boxes, class-aware NMS and image-space detections."""
 
 from __future__ import annotations

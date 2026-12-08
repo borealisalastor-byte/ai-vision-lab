@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Download the 191-class ONNX detector from this repository's release assets."""
 
 from __future__ import annotations

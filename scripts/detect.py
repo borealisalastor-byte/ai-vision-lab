@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Run object detection on images and save annotated results."""
 
 from __future__ import annotations

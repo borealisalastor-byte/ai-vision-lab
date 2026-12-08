@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Hybrid detector: COCO person boxes + 191-class open-vocabulary objects."""
 
 from __future__ import annotations
@@ -10,6 +11,7 @@ from PIL import Image
 import numpy as np
 
 from .detector import Detector
+from .coco_map import COCO_TO_VESTRA
 from .labels import NAMES
 from .postprocess import Detection, class_aware_nms
 
@@ -39,8 +41,9 @@ class HybridDetector:
 
         detections = list(world_dets)
         for det in coco_dets:
-            if det.class_id == 0:  # COCO person
-                detections.append(Detection(det.box, det.score, PERSON_ID))
+            target = COCO_TO_VESTRA.get(det.class_id)
+            if target is not None:
+                detections.append(Detection(det.box, det.score, target))
 
         boxes = np.array([d.box for d in detections], dtype="float32")
         scores = np.array([d.score for d in detections], dtype="float32")

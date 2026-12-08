@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Render the OmniLens inference pipeline diagram."""
 
 from __future__ import annotations

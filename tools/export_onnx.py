@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Export the trained CNN to ONNX for in-browser inference."""
 
 from __future__ import annotations
