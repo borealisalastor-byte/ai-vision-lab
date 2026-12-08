@@ -3,4 +3,4 @@ __pycache__/
 .venv/
 data/*.npz
 outputs/models/*.keras
-outputs/metrics/*.npz
+outputs/metrics/*.npzmodels/*.onnx

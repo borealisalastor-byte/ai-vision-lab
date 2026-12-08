@@ -1,178 +1,140 @@
-# Vestra: Apparel Classification Benchmarks
+# Vestra · 191 everyday objects, detected in your browser
 
 **English** | [简体中文](README.zh-CN.md)
 
-[![Live demo](https://img.shields.io/badge/demo-try%20in%20browser-2F6BFF?style=flat-square)](https://borealisalastor-byte.github.io/ai-vision-lab/)
-[![Accuracy](https://img.shields.io/badge/test%20accuracy-92.28%25-12B76A?style=flat-square)](#results)
-[![TensorFlow](https://img.shields.io/badge/TensorFlow-2.16%2B-FF6F00?style=flat-square)](https://www.tensorflow.org/)
-[![ONNX](https://img.shields.io/badge/inference-ONNX%20%2B%20WebAssembly-005CED?style=flat-square)](https://onnxruntime.ai/)
+[![Live demo](https://img.shields.io/badge/demo-open%20in%20browser-2F6BFF?style=flat-square)](https://borealisalastor-byte.github.io/ai-vision-lab/)
+[![Classes](https://img.shields.io/badge/everyday%20classes-191-12B76A?style=flat-square)](#class-list)
+[![Runtime](https://img.shields.io/badge/runtime-ONNX%20%2B%20WebAssembly-005CED?style=flat-square)](https://onnxruntime.ai/)
+[![License](https://img.shields.io/badge/license-AGPL--3.0-blue?style=flat-square)](LICENSE)
 
-A garment classifier you can actually try: upload a photo and the model runs **entirely in your browser** through ONNX Runtime Web — no server, no upload, no API key. Behind the demo sits a reproducible benchmark comparing three classical ML baselines with three CNN variants on Fashion-MNIST.
+Upload a photo of a kitchen, desk, wardrobe or living room, and Vestra draws a box around every everyday object it recognises — 191 classes, from plates and mugs to laptops, drills and yoga mats. Detection runs locally through WebAssembly; images are never uploaded.
 
-**Try it:** https://borealisalastor-byte.github.io/ai-vision-lab/
+**Live demo:** https://borealisalastor-byte.github.io/ai-vision-lab/
+
+> This repository previously hosted a Fashion-MNIST clothing classifier. The classifier code and figures are still in `src/` and `outputs/`, but the project now leads with 191-class object detection.
 
 ---
 
-## Why this project
+## What changed
 
-- **Runs where you are.** The 3.4 MB ONNX model is downloaded once, then every prediction happens locally on your CPU via WebAssembly. Images never leave the device.
-- **Not a single-number demo.** Three classical baselines, a base CNN, a fine-tuned CNN, an SE-attention CNN, and a validation-tuned ensemble — all evaluated on the same 10,000-image test split.
-- **Reproducible end to end.** One command trains, one command evaluates, one command exports the browser model, and the ONNX export is numerically verified against Keras (max difference < 1e-6).
-- **Honest error analysis.** The README shows where the model fails: shirt vs. coat vs. pullover confusion is a resolution problem, not a capacity problem.
+| Before | Now |
+| --- | --- |
+| One clothing item per image | Many objects per photo, each with a box |
+| 10 clothing classes | **191 everyday classes** (your 190-item list + `Person`) |
+| Classifier only | Detection: boxes, labels, confidence, per-class counts |
+| Static result figures | Upload your own photo and see results in the page |
 
-## Try the demo locally
+## Try it locally
 
 ```bash
-git clone https://github.com/borealisalastor-byte/ai-vision-lab.git
-cd ai-vision-lab
+pip install -r requirements.txt
+python scripts/fetch_model.py            # downloads omni191.onnx (50.8 MB, SHA-256 checked)
+python scripts/detect.py samples/bus.jpg
+```
+
+Real output on the bundled bus photo (480 px input, CPU):
+
+```text
+bus.jpg  810x1080  63.6 ms  6 objects
+  Bus 公交车                  0.79  [17, 226, 802, 760]
+  Coat 外套                  0.37  [56, 449, 204, 706]
+  Jacket 夹克                0.45  [222, 474, 346, 724]
+  Jeans 牛仔裤                0.33  [53, 690, 206, 859]
+  Person 人                 0.31  [668, 395, 807, 878]
+  Person 人                 0.28  [48, 394, 246, 906]
+```
+
+Annotated images are saved to `outputs/detection/`. Options: `--conf 0.4` (stricter), `--no-zh` (English labels only), `--model` (custom ONNX).
+
+Browser demo:
+
+```bash
 python -m http.server 8000 -d docs
 # open http://localhost:8000
 ```
 
-The page loads `docs/assets/vestra.onnx`, renders 12 test-set samples, and accepts drag-and-drop images. Light-background photos are automatically inverted to match the dark-background training distribution.
+The page is **English by default**; the **中文** button at the bottom switches every string, including object names. It ships eight sample scenes, drag-and-drop upload, a confidence slider and per-class counts.
 
-![Architecture](docs/assets/architecture.png)
+## How it works
 
-## Results
+![Pipeline](docs/assets/detection_pipeline.png)
 
-Test split: 10,000 images. Baselines use raw or PCA-reduced pixels; neural models report accuracy with test-time augmentation (TTA) where noted.
+1. **Letterbox 480×480** — aspect ratio preserved, padded and normalized in the browser.
+2. **YOLO-World v2-S ONNX** — an open-vocabulary detector whose text embeddings already encode the 191 class names (50.8 MB fp32, opset 17).
+3. **Decode + class-aware NMS** — raw `(1, 195, 4725)` output becomes boxes; same-class overlaps are suppressed.
+4. **Draw and summarise** — boxes are scaled back to the original image, grouped by class with counts and best score.
 
-| Model | Test accuracy | Macro F1 | Params | Train time (CPU) |
-| --- | --- | --- | --- | --- |
-| Logistic Regression (PCA-50) | 0.8228 | 0.8218 | — | 183.6 s |
-| Linear SVM (PCA-50) | 0.8126 | 0.8081 | — | 27.2 s |
-| Random Forest (200 trees) | 0.8762 | 0.8747 | — | 37.4 s |
-| CNN (Keras) | 0.9194 | 0.9197 | 871,978 | 1,071.4 s |
-| CNN fine-tuned + TTA | 0.9224 | 0.9219 | 871,978 | 372.4 s |
-| SE-CNN v2 + TTA | 0.9069 | 0.9078 | 311,466 | 2,243.5 s |
-| **Ensemble ft + v2 (TTA)** | **0.9228** | **0.9225** | 1.18 M | — |
+## Measured performance
 
-- Ensemble weights are selected on the 6,000-image validation split only; the test split is never used for tuning.
-- The ensemble beats the original CNN by **+0.34 accuracy points** and the strongest classical baseline by **+4.66 points**.
-- Environment: Windows CPU (32 cores), TensorFlow 2.22, batch size 128, Adam.
-
-![Model comparison](outputs/figures/model_comparison.png)
-
-![Training curves](outputs/figures/training_curves.png)
-
-![Ensemble weight search](outputs/figures/ensemble_weight_sweep.png)
-
-## Error analysis
-
-![Confusion matrix](outputs/figures/confusion_matrix_ensemble.png)
-
-Two patterns dominate the remaining errors:
-
-1. **Upper-body garments** — Shirt is confused with T-shirt/top, Pullover and Coat. At 28×28 the silhouettes are nearly identical; collar, buttons and hem length carry most of the signal.
-2. **Footwear boundaries** — a small number of Sneaker / Ankle boot / Sandal mixes caused by overlapping outlines.
-
-![Per-class F1](outputs/figures/per_class_f1_ensemble.png)
-
-![Misclassified](outputs/figures/misclassified.png)
-
-## Dataset and splits
-
-Fashion-MNIST: 10 classes of 28×28 grayscale clothing, 60,000 train / 10,000 test, balanced.
-
-| Label | Class | Label | Class |
+| Where | Input | Time per image | Model |
 | --- | --- | --- | --- |
-| 0 | T-shirt/top | 5 | Sandal |
-| 1 | Trouser | 6 | Shirt |
-| 2 | Pullover | 7 | Sneaker |
-| 3 | Dress | 8 | Bag |
-| 4 | Coat | 9 | Ankle boot |
+| Python + ONNX Runtime (CPU, 32 cores) | 480×480 | 47–64 ms | 50.8 MB |
+| Browser + WebAssembly (laptop, single thread) | 480×480 | ~3.5 s | 50.8 MB |
 
-A 9:1 random validation split is carved from the training set with a fixed seed, giving **54,000 / 6,000 / 10,000**. Pixels are normalized to `[0, 1]`.
+The browser is slower because an open-vocabulary model has to keep all 191 class embeddings and a heavier backbone. The page shows a loading state; the first inference includes warm-up.
 
-## Quick start
+## Class list
 
-```bash
-python -m venv .venv
-# Windows: .venv\Scripts\activate
-# macOS/Linux: source .venv/bin/activate
+191 classes in total: the 190 items you listed (kitchen & dining, appliances, furniture, bedroom, bathroom, clothing, footwear, bags, electronics, office, cleaning, tools, garden, transport, food, leisure) plus `Person` so photos with people produce a person box.
 
-pip install -r requirements.txt
-python run_all.py            # EDA + baselines + base CNN + evaluation
-python run_advanced.py       # fine-tune + SE-CNN + ensemble + ONNX export
-```
-
-> **Windows note**: TensorFlow ships deeply nested headers. If your virtual environment path exceeds 260 characters you will hit `OSError: No such file or directory`; create it at a short path such as `C:\tfenv`.
-
-Run individual stages from the project root:
-
-```bash
-python -m src.eda
-python -m src.baselines
-python -m src.train --epochs 15
-python -m src.finetune --epochs 4 --lr 2e-4
-python -m src.train_v2 --epochs 18
-python -m src.evaluate
-python -m src.evaluate_v2
-python -m tools.export_onnx
-python -m src.predict --index 7
-python -m src.predict --image photo.png
-```
+| Group | Examples | Count |
+| --- | --- | --- |
+| Kitchen & dining | plate, bowl, mug, cutting board, pan | 20 |
+| Appliances & tools | refrigerator, blender, kettle, can opener | 10 |
+| Living room & furniture | sofa, bookshelf, curtain, lamp | 10 |
+| Bedroom & sleep | mattress, pillow, duvet, nightstand | 10 |
+| Bathroom & care | toothbrush, shampoo, razor, hair dryer | 20 |
+| Clothing | t-shirt, sweater, jeans, dress | 10 |
+| Footwear & accessories | sneakers, boots, belt, gloves | 10 |
+| Bags & carry | wallet, keys, backpack, sunglasses | 10 |
+| Electronics | smartphone, monitor, headphones, charger | 10 |
+| Home gadgets | router, speaker, camera, flashlight | 10 |
+| Office & study | pen, highlighter, stapler, envelope | 20 |
+| Cleaning & laundry | mop, vacuum, detergent, trash can | 10 |
+| Tools & hardware | hammer, wrench, tape measure, lightbulb | 10 |
+| Outdoor & garden | shovel, lawn mower, grill, flowerpot | 10 |
+| Transport & travel | car, bicycle, helmet, passport | 10 |
+| Food & drink | bread, rice, egg, milk, water bottle | 10 |
+| Leisure | book, board game, guitar, yoga mat | 10 |
+| Extra | person | 1 |
 
 ## Project structure
 
 ```text
 ai-vision-lab/
-├── config.py                 # paths, hyperparameters, class names, seed
-├── run_all.py                # baselines + base CNN pipeline
-├── run_advanced.py           # fine-tune + SE-CNN + ensemble + ONNX
-├── requirements.txt
-├── src/
-│   ├── data.py               # loading, train/val split, preprocessing
-│   ├── eda.py                # dataset overview figures
-│   ├── models.py             # base CNN (Keras Functional API)
-│   ├── models_v2.py          # SE-attention CNN
-│   ├── baselines.py          # logistic regression / linear SVM / random forest
-│   ├── train.py              # base CNN training
-│   ├── train_v2.py           # SE-CNN training (cosine schedule, label smoothing)
-│   ├── finetune.py           # low-LR fine-tuning
-│   ├── tta.py                # test-time augmentation
-│   ├── evaluate.py           # base evaluation and figures
-│   ├── evaluate_v2.py        # ensemble weight search and evaluation
-│   ├── predict.py            # single-image inference
-│   └── visualize.py          # shared plotting style
-├── tools/
-│   ├── export_onnx.py        # Keras → ONNX with numerical verification
-│   └── make_architecture.py  # architecture diagram
-├── docs/                     # static browser demo (GitHub Pages)
-│   ├── index.html
-│   ├── app.js
-│   ├── style.css
-│   └── assets/               # vestra.onnx, samples, architecture.png
-└── outputs/                  # figures, metrics, predictions, models
+├── src/detection/          # letterbox, decode/NMS, ONNX wrapper, 191 labels
+│   ├── preprocess.py
+│   ├── postprocess.py
+│   ├── detector.py
+│   └── labels.py
+├── scripts/
+│   ├── fetch_model.py      # release-asset download + SHA-256
+│   └── detect.py           # CLI with annotated output
+├── docs/                   # browser demo (GitHub Pages)
+│   ├── index.html, app.js, style.css
+│   └── assets/             # omni191.onnx, classes.json, samples, pipeline
+├── tools/make_detection_diagram.py
+├── samples/                # 10 photos + credits.json
+├── outputs/detection/      # annotated results
+└── src/                    # legacy Vestra classifier modules (kept for reference)
 ```
 
-## How the CNN works
+## Model & credits
 
-```text
-Input (28×28×1)
-└─ Augmentation: rotation 0.06 / zoom 0.10 / translation 0.08 / contrast 0.10
-   ├─ Conv 3×3 ×32 → BN → ReLU → Conv ×32 → BN → ReLU → SE → MaxPool → Dropout 0.25
-   ├─ Conv 3×3 ×64 → BN → ReLU → Conv ×64 → BN → ReLU → SE → MaxPool → Dropout 0.25
-   ├─ Conv 3×3 ×128 → BN → ReLU → Conv ×128 → BN → ReLU → SE → MaxPool → Dropout 0.35
-   ├─ GlobalAveragePooling → Dense 128 → Dropout 0.40
-   └─ Dense 10 → Softmax
-```
+- Detector: **YOLO-World v2-S** (open vocabulary) exported by Ultralytics with 191 baked text prompts; weights are **AGPL-3.0**, so this repository is AGPL-3.0 — see [LICENSE](LICENSE).
+- Model is downloaded from this repository’s release `v2.0.0` and verified against a pinned SHA-256.
+- Sample photos: `bus.jpg`/`zidane.jpg` from Ultralytics demo assets; the other eight are Unsplash photos, credited in [`samples/credits.json`](samples/credits.json).
 
-Vestra v2 uses Squeeze-Excitation channel attention after each convolutional stage, a cosine learning-rate schedule and label smoothing 0.05. The browser demo uses the fine-tuned base CNN (92.10% without TTA); the README headline number (92.28%) comes from the TTA ensemble.
+## Limitations
 
-## Reproducibility notes
-
-- `SEED=42` for NumPy splitting and `keras.utils.set_random_seed` for weight init.
-- ONNX export is gated: `tools/export_onnx.py` fails if max |ONNX − Keras| exceeds `1e-4`; the current export reports `5.5e-07` and 100% prediction agreement.
-- Timings vary with CPU; accuracy may drift by a few hundredths of a point between runs due to floating-point reduction order.
+- **Zero-shot, not fine-tuned.** Open-vocabulary detection is weaker than a supervised detector: expect false positives on similar objects (mug vs cup, wallet vs phone) and misses on tiny items (staples, paperclip, dental floss).
+- **51 MB download and ~3.5 s per image in the browser.** The Python path is 47–64 ms.
+- Similar classes compete: `Cup`/`Mug`/`Glass`, `Sofa`/`Armchair`, `Shirt`/`T-shirt` are often confused.
+- No tracking, segmentation or per-class thresholds.
 
 ## Roadmap
 
-- Distil the ensemble into a single smaller student model for faster browser inference.
-- Add Grad-CAM overlays to the demo so users can see which pixels drive the prediction.
-- Expand the benchmark with a small transfer-learning backbone and a calibration study (ECE / reliability curves).
-- Ship a TFLite build for on-device mobile inference.
-
-## Data source
-
-Fashion-MNIST: Xiao, Rasul & Vollgraf, *Fashion-MNIST: a Novel Image Dataset for Benchmarking Machine Learning Algorithms*, 2017. Downloaded and cached via `tf.keras.datasets.fashion_mnist`.
+- Fine-tune YOLO-World on a small curated set for the classes that matter most (kitchen, desk, wardrobe).
+- Distil the 191-class model into a lighter student for sub-second browser inference.
+- Add per-class confidence tuning and a “hide low-confidence” toggle.
+- Export a TFLite build for mobile offline use.

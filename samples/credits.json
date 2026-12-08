@@ -1,0 +1,72 @@
+[
+  {
+    "file": "bus.jpg",
+    "title": "Bus scene (Ultralytics sample)",
+    "author": "Ultralytics",
+    "license": "AGPL-3.0 sample asset",
+    "source": "https://ultralytics.com/images/bus.jpg"
+  },
+  {
+    "file": "zidane.jpg",
+    "title": "Football players (Ultralytics sample)",
+    "author": "Ultralytics",
+    "license": "AGPL-3.0 sample asset",
+    "source": "https://ultralytics.com/images/zidane.jpg"
+  },
+  {
+    "file": "picsum_7.jpg",
+    "title": "Unsplash photo 7",
+    "author": "Alejandro Escamilla",
+    "license": "Unsplash License",
+    "source": "https://unsplash.com/photos/BbQLHCpVUqA"
+  },
+  {
+    "file": "picsum_1.jpg",
+    "title": "Unsplash photo 1",
+    "author": "Alejandro Escamilla",
+    "license": "Unsplash License",
+    "source": "https://unsplash.com/photos/LNRyGwIJr5c"
+  },
+  {
+    "file": "picsum_0.jpg",
+    "title": "Unsplash photo 0",
+    "author": "Alejandro Escamilla",
+    "license": "Unsplash License",
+    "source": "https://unsplash.com/photos/yC-Yzbqy7PY"
+  },
+  {
+    "file": "picsum_5.jpg",
+    "title": "Unsplash photo 5",
+    "author": "Alejandro Escamilla",
+    "license": "Unsplash License",
+    "source": "https://unsplash.com/photos/LF8gK8-HGSg"
+  },
+  {
+    "file": "picsum_20.jpg",
+    "title": "Unsplash photo 20",
+    "author": "Aleks Dorohovich",
+    "license": "Unsplash License",
+    "source": "https://unsplash.com/photos/nJdwUHmaY8A"
+  },
+  {
+    "file": "picsum_2.jpg",
+    "title": "Unsplash photo 2",
+    "author": "Alejandro Escamilla",
+    "license": "Unsplash License",
+    "source": "https://unsplash.com/photos/N7XodRrbzS0"
+  },
+  {
+    "file": "picsum_3.jpg",
+    "title": "Unsplash photo 3",
+    "author": "Alejandro Escamilla",
+    "license": "Unsplash License",
+    "source": "https://unsplash.com/photos/Dl6jeyfihLk"
+  },
+  {
+    "file": "picsum_4.jpg",
+    "title": "Unsplash photo 4",
+    "author": "Alejandro Escamilla",
+    "license": "Unsplash License",
+    "source": "https://unsplash.com/photos/y83Je1OC6Wc"
+  }
+]
