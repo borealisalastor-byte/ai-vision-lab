@@ -1,0 +1,62 @@
+[
+  {
+    "file": "sample_0.png",
+    "label": 0,
+    "name": "T-shirt/top"
+  },
+  {
+    "file": "sample_1.png",
+    "label": 1,
+    "name": "Trouser"
+  },
+  {
+    "file": "sample_2.png",
+    "label": 2,
+    "name": "Pullover"
+  },
+  {
+    "file": "sample_3.png",
+    "label": 3,
+    "name": "Dress"
+  },
+  {
+    "file": "sample_4.png",
+    "label": 4,
+    "name": "Coat"
+  },
+  {
+    "file": "sample_5.png",
+    "label": 5,
+    "name": "Sandal"
+  },
+  {
+    "file": "sample_6.png",
+    "label": 6,
+    "name": "Shirt"
+  },
+  {
+    "file": "sample_7.png",
+    "label": 7,
+    "name": "Sneaker"
+  },
+  {
+    "file": "sample_8.png",
+    "label": 8,
+    "name": "Bag"
+  },
+  {
+    "file": "sample_9.png",
+    "label": 9,
+    "name": "Ankle boot"
+  },
+  {
+    "file": "sample_10.png",
+    "label": 7,
+    "name": "Sneaker"
+  },
+  {
+    "file": "sample_11.png",
+    "label": 9,
+    "name": "Ankle boot"
+  }
+]

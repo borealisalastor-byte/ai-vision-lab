@@ -169,29 +169,51 @@ def plot_per_class_f1(report: dict, path: str | Path) -> None:
 
 def plot_model_comparison(metrics: dict, path: str | Path) -> None:
     """Grouped bars comparing accuracy and macro F1 of all models."""
-    entries = metrics.get("baselines", {}).copy()
-    if "cnn" in metrics:
-        entries["cnn"] = metrics["cnn"]
+    entries = dict(metrics.get("baselines", {}))
+    palette = {"cnn": "#5B8DEF", "cnn_v2": COLORS["accent"], "ensemble": COLORS["green"]}
+    for key in ("cnn", "cnn_v2", "ensemble"):
+        if key in metrics:
+            entries[key] = metrics[key]
     if not entries:
         return
 
     labels = [entry.get("display_name", key) for key, entry in entries.items()]
     accuracy = [entry.get("test_accuracy", np.nan) for entry in entries.values()]
     macro_f1 = [entry.get("macro_f1", np.nan) for entry in entries.values()]
-    colors = [COLORS["accent"] if key == "cnn" else COLORS["muted"] for key in entries]
+    colors = [palette.get(key, COLORS["muted"]) for key in entries]
 
     x = np.arange(len(labels))
-    fig, ax = plt.subplots(figsize=(9, 4.4))
+    fig, ax = plt.subplots(figsize=(9.6, 4.4))
     ax.bar(x - 0.2, accuracy, width=0.4, color=colors, label="accuracy")
     ax.bar(x + 0.2, macro_f1, width=0.4, color=colors, alpha=0.5, label="macro F1")
     for i, (acc, f1) in enumerate(zip(accuracy, macro_f1)):
         ax.text(i - 0.2, acc + 0.01, f"{acc:.3f}", ha="center", fontsize=8)
         ax.text(i + 0.2, f1 + 0.01, f"{f1:.3f}", ha="center", fontsize=8)
     ax.set_xticks(x, labels, rotation=12)
-    ax.set_ylim(0.6, 1.02)
+    ax.set_ylim(max(0.5, min(accuracy + macro_f1) - 0.05), 1.02)
     ax.set_ylabel("score")
-    ax.set_title("Machine learning baselines vs CNN (test set)")
+    ax.set_title("Classical baselines vs CNN variants (test set)")
     ax.legend(loc="lower right")
+    _finish(fig, path)
+
+
+def plot_weight_sweep(sweep: list[tuple[float, float]], chosen_weight: float, path: str | Path) -> None:
+    """Validation accuracy as a function of the ensemble mixing weight."""
+    weights = [item[0] for item in sweep]
+    scores = [item[1] for item in sweep]
+
+    fig, ax = plt.subplots(figsize=(7.4, 3.6))
+    ax.plot(weights, scores, color=COLORS["primary"], marker="o", ms=4)
+    ax.axvline(
+        chosen_weight,
+        color=COLORS["accent"],
+        linestyle="--",
+        label=f"chosen weight = {chosen_weight:.2f}",
+    )
+    ax.set_xlabel("weight on CNN v1 (remainder goes to v2)")
+    ax.set_ylabel("validation accuracy")
+    ax.set_title("Ensemble weight search on the validation split")
+    ax.legend(loc="lower center")
     _finish(fig, path)
 
 

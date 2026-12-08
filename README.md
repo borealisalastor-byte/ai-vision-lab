@@ -2,23 +2,77 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-A runnable deep-learning starter project on the **Fashion-MNIST** dataset that compares **logistic regression, linear SVM and random forest** against a **convolutional neural network (CNN)** on the same split with an identical evaluation protocol, producing reproducible training curves, confusion matrices, error analyses and inference examples.
+[![Live demo](https://img.shields.io/badge/demo-try%20in%20browser-2F6BFF?style=flat-square)](https://borealisalastor-byte.github.io/ai-vision-lab/)
+[![Accuracy](https://img.shields.io/badge/test%20accuracy-92.28%25-12B76A?style=flat-square)](#results)
+[![TensorFlow](https://img.shields.io/badge/TensorFlow-2.16%2B-FF6F00?style=flat-square)](https://www.tensorflow.org/)
+[![ONNX](https://img.shields.io/badge/inference-ONNX%20%2B%20WebAssembly-005CED?style=flat-square)](https://onnxruntime.ai/)
 
-Stack: Python · TensorFlow / Keras · scikit-learn · Matplotlib
+A garment classifier you can actually try: upload a photo and the model runs **entirely in your browser** through ONNX Runtime Web — no server, no upload, no API key. Behind the demo sits a reproducible benchmark comparing three classical ML baselines with three CNN variants on Fashion-MNIST.
+
+**Try it:** https://borealisalastor-byte.github.io/ai-vision-lab/
 
 ---
 
-## Highlights
+## Why this project
 
-- **End-to-end comparison**: three classical ML baselines and one from-scratch CNN, all trained on 54,000 images and validated/tested on 6,000 / 10,000 images.
-- **One-command reproduction**: `python run_all.py` runs EDA, baseline training, CNN training, evaluation and plotting in sequence.
-- **Engineering hygiene**: centralized config, fixed random seeds, training callbacks (best-checkpoint saving, early stopping, LR decay, CSV logging).
-- **Complete artifacts**: trained model, metrics JSON, classification reports, confusion matrices, per-class F1, misclassified grids and comparison charts.
-- **Interpretability beyond accuracy**: the analysis pinpoints which upper-body garment classes get confused with each other and why.
+- **Runs where you are.** The 3.4 MB ONNX model is downloaded once, then every prediction happens locally on your CPU via WebAssembly. Images never leave the device.
+- **Not a single-number demo.** Three classical baselines, a base CNN, a fine-tuned CNN, an SE-attention CNN, and a validation-tuned ensemble — all evaluated on the same 10,000-image test split.
+- **Reproducible end to end.** One command trains, one command evaluates, one command exports the browser model, and the ONNX export is numerically verified against Keras (max difference < 1e-6).
+- **Honest error analysis.** The README shows where the model fails: shirt vs. coat vs. pullover confusion is a resolution problem, not a capacity problem.
 
-## Dataset and Task
+## Try the demo locally
 
-Fashion-MNIST contains 10 classes of 28×28 grayscale clothing images:
+```bash
+git clone https://github.com/borealisalastor-byte/ai-vision-lab.git
+cd ai-vision-lab
+python -m http.server 8000 -d docs
+# open http://localhost:8000
+```
+
+The page loads `docs/assets/vestra.onnx`, renders 12 test-set samples, and accepts drag-and-drop images. Light-background photos are automatically inverted to match the dark-background training distribution.
+
+![Architecture](docs/assets/architecture.png)
+
+## Results
+
+Test split: 10,000 images. Baselines use raw or PCA-reduced pixels; neural models report accuracy with test-time augmentation (TTA) where noted.
+
+| Model | Test accuracy | Macro F1 | Params | Train time (CPU) |
+| --- | --- | --- | --- | --- |
+| Logistic Regression (PCA-50) | 0.8228 | 0.8218 | — | 183.6 s |
+| Linear SVM (PCA-50) | 0.8126 | 0.8081 | — | 27.2 s |
+| Random Forest (200 trees) | 0.8762 | 0.8747 | — | 37.4 s |
+| CNN (Keras) | 0.9194 | 0.9197 | 871,978 | 1,071.4 s |
+| CNN fine-tuned + TTA | 0.9224 | 0.9219 | 871,978 | 372.4 s |
+| SE-CNN v2 + TTA | 0.9069 | 0.9078 | 311,466 | 2,243.5 s |
+| **Ensemble ft + v2 (TTA)** | **0.9228** | **0.9225** | 1.18 M | — |
+
+- Ensemble weights are selected on the 6,000-image validation split only; the test split is never used for tuning.
+- The ensemble beats the original CNN by **+0.34 accuracy points** and the strongest classical baseline by **+4.66 points**.
+- Environment: Windows CPU (32 cores), TensorFlow 2.22, batch size 128, Adam.
+
+![Model comparison](outputs/figures/model_comparison.png)
+
+![Training curves](outputs/figures/training_curves.png)
+
+![Ensemble weight search](outputs/figures/ensemble_weight_sweep.png)
+
+## Error analysis
+
+![Confusion matrix](outputs/figures/confusion_matrix_ensemble.png)
+
+Two patterns dominate the remaining errors:
+
+1. **Upper-body garments** — Shirt is confused with T-shirt/top, Pullover and Coat. At 28×28 the silhouettes are nearly identical; collar, buttons and hem length carry most of the signal.
+2. **Footwear boundaries** — a small number of Sneaker / Ankle boot / Sandal mixes caused by overlapping outlines.
+
+![Per-class F1](outputs/figures/per_class_f1_ensemble.png)
+
+![Misclassified](outputs/figures/misclassified.png)
+
+## Dataset and splits
+
+Fashion-MNIST: 10 classes of 28×28 grayscale clothing, 60,000 train / 10,000 test, balanced.
 
 | Label | Class | Label | Class |
 | --- | --- | --- | --- |
@@ -28,34 +82,9 @@ Fashion-MNIST contains 10 classes of 28×28 grayscale clothing images:
 | 3 | Dress | 8 | Bag |
 | 4 | Coat | 9 | Ankle boot |
 
-- Original split: 60,000 train / 10,000 test, perfectly balanced across classes.
-- A 9:1 random validation split is carved out of the training set with a fixed seed, giving **54,000 / 6,000 / 10,000**.
-- Pixels are normalized to `[0, 1]`; the CNN takes `(28, 28, 1)` inputs, while classical models consume flattened 784-dimensional vectors.
+A 9:1 random validation split is carved from the training set with a fixed seed, giving **54,000 / 6,000 / 10,000**. Pixels are normalized to `[0, 1]`.
 
-## Project Structure
-
-```text
-ai-vision-lab/
-├── config.py              # paths, hyperparameters, class names, seed
-├── run_all.py             # end-to-end pipeline
-├── requirements.txt
-├── src/
-│   ├── data.py            # loading, train/val split, preprocessing
-│   ├── eda.py             # sample grid and class distribution plots
-│   ├── models.py          # CNN definition (Keras Functional API)
-│   ├── baselines.py       # logistic regression / linear SVM / random forest
-│   ├── train.py           # CNN training, callbacks, model and history export
-│   ├── evaluate.py        # test metrics, comparison table and all figures
-│   ├── predict.py         # inference on test samples or external images
-│   └── visualize.py       # shared plotting style and figure helpers
-├── data/                  # dataset cache (downloaded by Keras)
-└── outputs/
-    ├── figures/           # 9 result figures
-    ├── metrics/           # metrics.json, history, prediction arrays, results table
-    └── models/            # cnn_fashion_mnist.keras
-```
-
-## Quick Start
+## Quick start
 
 ```bash
 python -m venv .venv
@@ -63,96 +92,87 @@ python -m venv .venv
 # macOS/Linux: source .venv/bin/activate
 
 pip install -r requirements.txt
-python run_all.py
+python run_all.py            # EDA + baselines + base CNN + evaluation
+python run_advanced.py       # fine-tune + SE-CNN + ensemble + ONNX export
 ```
 
-> **Windows note**: the TensorFlow wheel ships deeply nested header files. If the virtual environment path exceeds the 260-character limit you will hit `OSError: No such file or directory`. Creating the environment at a short path (e.g. `C:\tfenv`) avoids this; this project was trained and verified in `C:\tfenv`.
+> **Windows note**: TensorFlow ships deeply nested headers. If your virtual environment path exceeds 260 characters you will hit `OSError: No such file or directory`; create it at a short path such as `C:\tfenv`.
 
 Run individual stages from the project root:
 
 ```bash
-python -m src.eda                      # dataset overview figures
-python -m src.baselines                # three classical models
-python -m src.train --epochs 15        # CNN training
-python -m src.evaluate                 # evaluation and comparison figures
-python -m src.predict --index 7        # predict test sample #7
-python -m src.predict --image foo.png  # predict an external 28x28 grayscale image
+python -m src.eda
+python -m src.baselines
+python -m src.train --epochs 15
+python -m src.finetune --epochs 4 --lr 2e-4
+python -m src.train_v2 --epochs 18
+python -m src.evaluate
+python -m src.evaluate_v2
+python -m tools.export_onnx
+python -m src.predict --index 7
+python -m src.predict --image photo.png
 ```
 
-## Results
+## Project structure
 
-Evaluated on the 10,000-image test set with a shared protocol (accuracy / macro-F1):
+```text
+ai-vision-lab/
+├── config.py                 # paths, hyperparameters, class names, seed
+├── run_all.py                # baselines + base CNN pipeline
+├── run_advanced.py           # fine-tune + SE-CNN + ensemble + ONNX
+├── requirements.txt
+├── src/
+│   ├── data.py               # loading, train/val split, preprocessing
+│   ├── eda.py                # dataset overview figures
+│   ├── models.py             # base CNN (Keras Functional API)
+│   ├── models_v2.py          # SE-attention CNN
+│   ├── baselines.py          # logistic regression / linear SVM / random forest
+│   ├── train.py              # base CNN training
+│   ├── train_v2.py           # SE-CNN training (cosine schedule, label smoothing)
+│   ├── finetune.py           # low-LR fine-tuning
+│   ├── tta.py                # test-time augmentation
+│   ├── evaluate.py           # base evaluation and figures
+│   ├── evaluate_v2.py        # ensemble weight search and evaluation
+│   ├── predict.py            # single-image inference
+│   └── visualize.py          # shared plotting style
+├── tools/
+│   ├── export_onnx.py        # Keras → ONNX with numerical verification
+│   └── make_architecture.py  # architecture diagram
+├── docs/                     # static browser demo (GitHub Pages)
+│   ├── index.html
+│   ├── app.js
+│   ├── style.css
+│   └── assets/               # vestra.onnx, samples, architecture.png
+└── outputs/                  # figures, metrics, predictions, models
+```
 
-| Model | Test accuracy | Macro F1 | Train time (CPU) |
-| --- | --- | --- | --- |
-| Logistic Regression (PCA-50) | 0.8228 | 0.8218 | 183.6 s |
-| Linear SVM (PCA-50) | 0.8126 | 0.8081 | 27.2 s |
-| Random Forest (200 trees) | 0.8762 | 0.8747 | 37.4 s |
-| **CNN (871,978 params)** | **0.9194** | **0.9197** | 1,071.4 s |
-
-- The CNN beats the strongest classical baseline (random forest) by **+4.32 accuracy points** and **+4.50 macro-F1**.
-- Environment: Windows CPU (32 cores), TensorFlow 2.22, batch size 128, Adam at 1e-3, 15 epochs, early stopping with patience 4.
-- `outputs/metrics/metrics.json` stores per-class precision / recall / F1 and the full confusion matrix; `results_table.md` is a ready-to-cite Markdown table.
-
-![Model comparison](outputs/figures/model_comparison.png)
-
-![Training curves](outputs/figures/training_curves.png)
-
-## Error Analysis
-
-![Confusion matrix](outputs/figures/confusion_matrix.png)
-
-The confusion matrix reveals two typical error patterns:
-
-1. **Upper-body garment confusion**: Shirt is misclassified as T-shirt/top, Pullover or Coat (Shirt has the lowest recall). At 28×28 these silhouettes are nearly identical; the discriminative cues are collars, buttons and garment length.
-2. **Footwear boundary confusion**: a small number of Sneaker / Ankle boot / Sandal mixes, driven by overlapping outlines caused by shoe height and viewing angle.
-
-![Per-class F1](outputs/figures/per_class_f1.png)
-
-![Misclassified samples](outputs/figures/misclassified.png)
-
-These errors suggest the bottleneck is not model capacity but **fine-grained detail lost at low resolution**; stronger augmentation, attention modules or transfer learning are natural next steps.
-
-## Methodology
-
-### Classical baselines
-
-| Model | Pipeline | Design rationale |
-| --- | --- | --- |
-| Logistic Regression | StandardScaler → PCA(50) → multinomial LR | Linear decision-boundary baseline; PCA reduces dimensionality and collinearity |
-| Linear SVM | StandardScaler → PCA(50) → LinearSVC(C=0.1) | Large-margin linear classifier, fast and interpretable |
-| Random Forest | raw 784 pixels → 200 trees | Non-linear tree baseline without feature engineering |
-
-### CNN architecture
+## How the CNN works
 
 ```text
 Input (28×28×1)
-└─ Augmentation: RandomRotation(0.05) / RandomZoom(0.08) / RandomTranslation(0.05)
-   ├─ Conv 3×3 ×32 → BN → ReLU → Conv 3×3 ×32 → BN → ReLU → MaxPool → Dropout 0.25
-   ├─ Conv 3×3 ×64 → BN → ReLU → Conv 3×3 ×64 → BN → ReLU → MaxPool → Dropout 0.30
-   ├─ Flatten → Dense 256 → BN → ReLU → Dropout 0.50
+└─ Augmentation: rotation 0.06 / zoom 0.10 / translation 0.08 / contrast 0.10
+   ├─ Conv 3×3 ×32 → BN → ReLU → Conv ×32 → BN → ReLU → SE → MaxPool → Dropout 0.25
+   ├─ Conv 3×3 ×64 → BN → ReLU → Conv ×64 → BN → ReLU → SE → MaxPool → Dropout 0.25
+   ├─ Conv 3×3 ×128 → BN → ReLU → Conv ×128 → BN → ReLU → SE → MaxPool → Dropout 0.35
+   ├─ GlobalAveragePooling → Dense 128 → Dropout 0.40
    └─ Dense 10 → Softmax
 ```
 
-Training strategy:
+Vestra v2 uses Squeeze-Excitation channel attention after each convolutional stage, a cosine learning-rate schedule and label smoothing 0.05. The browser demo uses the fine-tuned base CNN (92.10% without TTA); the README headline number (92.28%) comes from the TTA ensemble.
 
-- Loss `sparse_categorical_crossentropy`, Adam optimizer, initial learning rate `1e-3`.
-- `ModelCheckpoint` saves the best weights by `val_accuracy`; `EarlyStopping` (patience 4) restores the best weights; `ReduceLROnPlateau` (patience 2, factor 0.5) decays the learning rate.
-- Augmentation layers live inside the model, are disabled at inference time, and the exported `.keras` file can be used for prediction directly.
+## Reproducibility notes
 
-### Evaluation protocol
-
-- Primary metrics: test accuracy and macro-F1 (classes are balanced, so macro and weighted scores are close).
-- Supporting evidence: per-class classification report, raw and normalized confusion matrices, misclassified sample grids.
-- All stochastic steps use `SEED=42` (NumPy splitting plus `keras.utils.set_random_seed`); CPU floating-point reduction order can still shift the last decimal places between runs.
+- `SEED=42` for NumPy splitting and `keras.utils.set_random_seed` for weight init.
+- ONNX export is gated: `tools/export_onnx.py` fails if max |ONNX − Keras| exceeds `1e-4`; the current export reports `5.5e-07` and 100% prediction agreement.
+- Timings vary with CPU; accuracy may drift by a few hundredths of a point between runs due to floating-point reduction order.
 
 ## Roadmap
 
-- Apply transfer learning (a small backbone pretrained on a larger dataset) or knowledge distillation to sharpen fine-grained garment discrimination.
-- Add test-time augmentation, label smoothing and cosine LR decay.
-- Design dedicated features (edges, collars) or loss weighting for the Shirt/T-shirt/Pullover/Coat confusion cluster.
-- Export to TFLite / ONNX and pair with Grad-CAM for visual explanations and on-device deployment.
+- Distil the ensemble into a single smaller student model for faster browser inference.
+- Add Grad-CAM overlays to the demo so users can see which pixels drive the prediction.
+- Expand the benchmark with a small transfer-learning backbone and a calibration study (ECE / reliability curves).
+- Ship a TFLite build for on-device mobile inference.
 
-## Data Source
+## Data source
 
-Fashion-MNIST: Xiao, Rasul & Vollgraf, *Fashion-MNIST: a Novel Image Dataset for Benchmarking Machine Learning Algorithms*, 2017. The dataset is downloaded and cached automatically via `tf.keras.datasets.fashion_mnist`.
+Fashion-MNIST: Xiao, Rasul & Vollgraf, *Fashion-MNIST: a Novel Image Dataset for Benchmarking Machine Learning Algorithms*, 2017. Downloaded and cached via `tf.keras.datasets.fashion_mnist`.
