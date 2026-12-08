@@ -12,6 +12,8 @@ import requests
 
 REPO = "borealisalastor-byte/ai-vision-lab"
 TAG = "v2.0.0"
+ASSETS = {"omni191.onnx": (50_827_428, "baede541bb2d2856156abb9c1ad0eb2988acd2432c051e86760909c70a256ab8"),
+          "coco.onnx": (10_930_182, "634279b40c07c6391472c51ad45b81ebc48706a9a1fe72dd3396322acd0c053b")}
 ASSET = "omni191.onnx"
 EXPECTED_SIZE = 50_827_428
 EXPECTED_SHA256 = "baede541bb2d2856156abb9c1ad0eb2988acd2432c051e86760909c70a256ab8"
@@ -25,26 +27,27 @@ def _headers(accept: str) -> dict[str, str]:
     return headers
 
 
-def _asset_url() -> str:
+def _asset_url(name: str) -> str:
     api = f"https://api.github.com/repos/{REPO}/releases/tags/{TAG}"
     response = requests.get(api, headers=_headers("application/vnd.github+json"), timeout=30)
     response.raise_for_status()
     for asset in response.json().get("assets", []):
-        if asset["name"] == ASSET:
+        if asset["name"] == name:
             return str(asset["id"])
-    raise SystemExit(f"{ASSET} not found in release {TAG}")
+    raise SystemExit(f"{name} not found in release {TAG}")
 
 
-def download(target: Path, force: bool = False) -> Path:
+def download(target: Path, name: str = "omni191.onnx", force: bool = False) -> Path:
+    expected = ASSETS[name]
     if target.exists() and not force:
-        if hashlib.sha256(target.read_bytes()).hexdigest() == EXPECTED_SHA256:
+        if hashlib.sha256(target.read_bytes()).hexdigest() == expected[1]:
             print(f"[model] already present: {target}")
             return target
 
     target.parent.mkdir(parents=True, exist_ok=True)
-    asset_id = _asset_url()
+    asset_id = _asset_url(name)
     url = f"https://api.github.com/repos/{REPO}/releases/assets/{asset_id}"
-    print(f"[model] downloading {ASSET} (~50.8 MB)")
+    print(f"[model] downloading {name} ({expected[0] / 1e6:.1f} MB)")
 
     with requests.get(url, headers=_headers("application/octet-stream"), stream=True, timeout=300) as response:
         response.raise_for_status()
@@ -54,7 +57,7 @@ def download(target: Path, force: bool = False) -> Path:
 
     size = target.stat().st_size
     digest = hashlib.sha256(target.read_bytes()).hexdigest()
-    if size != EXPECTED_SIZE or digest != EXPECTED_SHA256:
+    if size != expected[0] or digest != expected[1]:
         target.unlink(missing_ok=True)
         raise SystemExit(f"checksum mismatch: size={size} sha256={digest}")
 
@@ -64,11 +67,12 @@ def download(target: Path, force: bool = False) -> Path:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Fetch the 191-class detector")
-    parser.add_argument("--target", type=Path, default=Path("models/omni191.onnx"))
+    parser.add_argument("--target", type=Path, default=Path("models"))
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args()
     try:
-        download(args.target, force=args.force)
+        for name in ASSETS:
+            download(args.target / name, name=name, force=args.force)
     except requests.RequestException as error:
         print(f"[model] download failed: {error}", file=sys.stderr)
         raise SystemExit(1)
