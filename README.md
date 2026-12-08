@@ -69,7 +69,7 @@ The page is **English by default**; the **中文** button at the bottom switches
 | Where | Input | Time per image | Model |
 | --- | --- | --- | --- |
 | Python + ONNX Runtime (CPU, 32 cores) | 480×480 | 47–64 ms | 50.8 MB |
-| Browser + WebAssembly (laptop, single thread) | 480×480 | ~3.5 s | 50.8 MB |
+| Browser + WebAssembly (laptop, single thread) | 480×480 | 1.6–3.5 s | 50.8 MB |
 
 The browser is slower because an open-vocabulary model has to keep all 191 class embeddings and a heavier backbone. The page shows a loading state; the first inference includes warm-up.
 
@@ -128,7 +128,7 @@ ai-vision-lab/
 ## Limitations
 
 - **Zero-shot, not fine-tuned.** Open-vocabulary detection is weaker than a supervised detector: expect false positives on similar objects (mug vs cup, wallet vs phone) and misses on tiny items (staples, paperclip, dental floss).
-- **51 MB download and ~3.5 s per image in the browser.** The Python path is 47–64 ms.
+- **51 MB download and 1.6–3.5 s per image in the browser.** The Python path is 47–64 ms.
 - Similar classes compete: `Cup`/`Mug`/`Glass`, `Sofa`/`Armchair`, `Shirt`/`T-shirt` are often confused.
 - No tracking, segmentation or per-class thresholds.
 
