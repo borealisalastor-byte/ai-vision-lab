@@ -55,6 +55,8 @@ python -m http.server 8000 -d docs
 
 The page is **English by default**; the **中文** button at the bottom switches every string, including object names. It ships eight sample scenes, drag-and-drop upload, a confidence slider and per-class counts.
 
+The page starts in **Fast mode** (COCO 80 classes, about 1.3 s, strongest for people) so a low-memory tab is never asked to hold both models. The **Full · 191 classes** button loads the open-vocabulary model on demand (about 3.2 s per image); if that load fails the page stays in fast mode instead of breaking.
+
 ## How it works
 
 ![Pipeline](docs/assets/detection_pipeline.png)
