@@ -160,17 +160,24 @@ async function init() {
     await loadClasses();
     ort.env.wasm.numThreads = 1;
     ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.0/dist/";
-    const [world, coco] = await Promise.all([
-      ort.InferenceSession.create("assets/omni191.onnx", { executionProviders: ["wasm"], graphOptimizationLevel: "all" }),
-      ort.InferenceSession.create("assets/coco.onnx", { executionProviders: ["wasm"], graphOptimizationLevel: "all" }),
-    ]);
-    state.session = world;
-    state.coco = coco;
+    state.session = await ort.InferenceSession.create("assets/omni191.onnx", {
+      executionProviders: ["wasm"],
+      graphOptimizationLevel: "all",
+    });
+    try {
+      state.coco = await ort.InferenceSession.create("assets/coco.onnx", {
+        executionProviders: ["wasm"],
+        graphOptimizationLevel: "all",
+      });
+    } catch (cocoError) {
+      console.warn("COCO helper failed to load; continuing with the 191-class model only", cocoError);
+      state.coco = null;
+    }
     state.ready = true;
     setStatus(t("status.ready"), "ready");
   } catch (error) {
     console.error(error);
-    setStatus(t("status.error"), "error");
+    setStatus(`${t("status.error")} (${(error && error.message) || error})`, "error");
   }
 }
 
@@ -326,14 +333,12 @@ async function run(image, { cache = true } = {}) {
     const worldIn = letterbox(image, 480);
     const cocoIn = letterbox(image, 640);
     const started = performance.now();
-    const [worldOut, cocoOut] = await Promise.all([
-      state.session.run({ images: worldIn.tensor }),
-      state.coco.run({ images: cocoIn.tensor }),
-    ]);
+    const worldOut = await state.session.run({ images: worldIn.tensor });
+    const cocoOut = state.coco ? await state.coco.run({ images: cocoIn.tensor }) : null;
     const elapsed = performance.now() - started;
 
     const worldDets = decode(worldOut.output0, worldIn.scale, worldIn.padX, worldIn.padY, threshold, 0.45);
-    const cocoDets = decode(cocoOut.output0, cocoIn.scale, cocoIn.padX, cocoIn.padY, threshold, 0.45)
+    const cocoDets = cocoOut ? decode(cocoOut.output0, cocoIn.scale, cocoIn.padX, cocoIn.padY, threshold, 0.45)
       .map((d) => ({ ...d, cls: COCO_MAP[d.cls] }))
       .filter((d) => typeof d.cls === "number");
     const merged = worldDets.slice();
