@@ -73,6 +73,18 @@ The page is **English by default**; the **中文** button at the bottom switches
 
 The browser is slower because an open-vocabulary model has to keep all 191 class embeddings and a heavier backbone. The page shows a loading state; the first inference includes warm-up.
 
+## Detection examples
+
+![Bus scene](outputs/detection/bus_en.jpg)
+
+![Desk scene](outputs/detection/desk_en.jpg)
+
+![Workspace](outputs/detection/workspace_en.jpg)
+
+![Fusion comparison](outputs/detection/fusion_comparison.png)
+
+All three are produced by the hybrid detector at confidence 0.25. The chart compares the same scenes with the world model alone (grey) and with the COCO-fused pipeline (blue): person boxes on the group photo go from 0 to 18, and every scene gains objects. The group photo itself is not published for privacy reasons; only its counts are shown.
+
 ## Class list
 
 191 classes in total: the 190 items you listed (kitchen & dining, appliances, furniture, bedroom, bathroom, clothing, footwear, bags, electronics, office, cleaning, tools, garden, transport, food, leisure) plus `Person` so photos with people produce a person box.
