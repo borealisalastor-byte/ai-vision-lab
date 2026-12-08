@@ -80,6 +80,7 @@ const I18N = {
 const state = {
   lang: "en",
   session: null,
+  coco: null,
   ready: false,
   busy: false,
   image: null,
@@ -156,10 +157,12 @@ async function init() {
     await loadClasses();
     ort.env.wasm.numThreads = 1;
     ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.0/dist/";
-    state.session = await ort.InferenceSession.create("assets/omni191.onnx", {
-      executionProviders: ["wasm"],
-      graphOptimizationLevel: "all",
-    });
+    const [world, coco] = await Promise.all([
+      ort.InferenceSession.create("assets/omni191.onnx", { executionProviders: ["wasm"], graphOptimizationLevel: "all" }),
+      ort.InferenceSession.create("assets/coco.onnx", { executionProviders: ["wasm"], graphOptimizationLevel: "all" }),
+    ]);
+    state.session = world;
+    state.coco = coco;
     state.ready = true;
     setStatus(t("status.ready"), "ready");
   } catch (error) {
@@ -168,8 +171,7 @@ async function init() {
   }
 }
 
-function letterbox(image) {
-  const size = 480;
+function letterbox(image, size = 480) {
   const canvas = document.createElement("canvas");
   canvas.width = size;
   canvas.height = size;
@@ -317,14 +319,29 @@ async function run(image, { cache = true } = {}) {
   state.busy = true;
   try {
     if (cache) state.image = image;
-    const { tensor, scale, padX, padY } = letterbox(image);
-    const started = performance.now();
-    const output = await state.session.run({ images: tensor });
-    const elapsed = performance.now() - started;
-    const raw = output.output0 || Object.values(output)[0];
-
     const threshold = parseFloat(el.conf.value);
-    state.detections = decode(raw, scale, padX, padY, threshold, 0.45);
+    const worldIn = letterbox(image, 480);
+    const cocoIn = letterbox(image, 640);
+    const started = performance.now();
+    const [worldOut, cocoOut] = await Promise.all([
+      state.session.run({ images: worldIn.tensor }),
+      state.coco.run({ images: cocoIn.tensor }),
+    ]);
+    const elapsed = performance.now() - started;
+
+    const detections = decode(worldOut.output0, worldIn.scale, worldIn.padX, worldIn.padY, threshold, 0.45);
+    const personId = CLASS_EN.indexOf("Person");
+    if (personId >= 0) {
+      const personProbs = decode(cocoOut.output0, cocoIn.scale, cocoIn.padX, cocoIn.padY, threshold, 0.45)
+        .filter((d) => d.cls === 0)
+        .map((d) => ({ ...d, cls: personId }));
+      for (const person of personProbs) {
+        const duplicate = detections.some((d) => d.cls === personId && iou(d.box, person.box) > 0.5);
+        if (!duplicate) detections.push(person);
+      }
+      detections.sort((a, b) => b.score - a.score);
+    }
+    state.detections = detections;
     state.elapsed = elapsed;
     el.latency.textContent = t("latency", { ms: elapsed.toFixed(1) });
     el.count.textContent = state.detections.length;

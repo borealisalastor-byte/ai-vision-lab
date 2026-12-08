@@ -7,7 +7,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-from detection import Detector
+from detection.hybrid import HybridDetector
 from detection.labels import ZH, NAMES, label_for, color_for
 
 FONT_CANDIDATES = [
@@ -54,13 +54,18 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Detect objects in one or more images")
     parser.add_argument("images", nargs="+", type=Path)
     parser.add_argument("--model", type=Path, default=Path("models/omni191.onnx"))
+    parser.add_argument("--coco", type=Path, default=Path("models/coco.onnx"))
     parser.add_argument("--out", type=Path, default=Path("outputs/detection"))
     parser.add_argument("--conf", type=float, default=0.25)
     parser.add_argument("--iou", type=float, default=0.45)
     parser.add_argument("--no-zh", action="store_true", help="show English labels only")
     args = parser.parse_args()
 
-    detector = Detector(args.model)
+    if args.coco.exists():
+        detector = HybridDetector(args.model, args.coco)
+    else:
+        from detection import Detector
+        detector = Detector(args.model)
     detector.warmup()
     args.out.mkdir(parents=True, exist_ok=True)
 
