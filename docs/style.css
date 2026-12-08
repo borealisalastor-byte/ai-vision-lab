@@ -153,3 +153,14 @@ input[type="range"] { width: 100%; accent-color: var(--brand); margin-top: 6px; 
   .cards { grid-template-columns: 1fr; }
   .samples { grid-template-columns: repeat(3, 1fr); }
 }
+.mode-toggle {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: #0f172a;
+  font-size: 12px;
+  cursor: pointer;
+  margin-right: 10px;
+}
+.mode-toggle:hover { border-color: #2563eb; color: #2563eb; }

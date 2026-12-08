@@ -38,6 +38,10 @@ const I18N = {
     "footer.source": "Source",
     "footer.readme": "README",
     "latency": "Inference {ms} ms",
+    "mode.fast": "Fast · COCO 80",
+    "mode.full": "Full · 191 classes",
+    "status.loadingFull": "Loading the 191-class model…",
+    "status.fullFailed": "191-class model failed to load — staying in fast mode",
     "langButton": "中文",
     "docTitle": "Vestra · Detect every object in your photo",
   },
@@ -73,6 +77,10 @@ const I18N = {
     "footer.source": "源码",
     "footer.readme": "说明文档",
     "latency": "推理 {ms} 毫秒",
+    "mode.fast": "快速 · COCO 80 类",
+    "mode.full": "完整 · 191 类",
+    "status.loadingFull": "正在加载 191 类模型…",
+    "status.fullFailed": "191 类模型加载失败，已回退到快速模式",
     "langButton": "English",
     "docTitle": "Vestra · 识别照片里的每个物体",
   },
@@ -84,6 +92,7 @@ const state = {
   coco: null,
   ready: false,
   busy: false,
+  mode: 'fast',
   image: null,
   detections: [],
   elapsed: null,
@@ -102,6 +111,7 @@ const el = {
   conf: document.getElementById("conf"),
   confValue: document.getElementById("conf-value"),
   langToggle: document.getElementById("lang-toggle"),
+  mode: document.getElementById("mode-toggle"),
 };
 
 function t(key, vars = {}) {
@@ -160,24 +170,33 @@ async function init() {
     await loadClasses();
     ort.env.wasm.numThreads = 1;
     ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.0/dist/";
+    state.session = await ort.InferenceSession.create("assets/coco.onnx", {
+      executionProviders: ["wasm"],
+      graphOptimizationLevel: "all",
+    });
+    state.mode = "fast";
+    state.ready = true;
+    setStatus(t("status.ready"), "ready");
+    if (el.mode) el.mode.textContent = t("mode.fast");
+  } catch (error) {
+    setStatus(`${t("status.error")} (${(error && error.message) || error})`, "error");
+  }
+}
+
+async function loadFullModel() {
+  if (state.mode === "full") return;
+  setStatus(t("status.loadingFull"), "");
+  try {
     state.session = await ort.InferenceSession.create("assets/omni191.onnx", {
       executionProviders: ["wasm"],
       graphOptimizationLevel: "all",
     });
-    try {
-      state.coco = await ort.InferenceSession.create("assets/coco.onnx", {
-        executionProviders: ["wasm"],
-        graphOptimizationLevel: "all",
-      });
-    } catch (cocoError) {
-      console.warn("COCO helper failed to load; continuing with the 191-class model only", cocoError);
-      state.coco = null;
-    }
-    state.ready = true;
+    state.mode = "full";
+    if (el.mode) el.mode.textContent = t("mode.full");
     setStatus(t("status.ready"), "ready");
   } catch (error) {
     console.error(error);
-    setStatus(`${t("status.error")} (${(error && error.message) || error})`, "error");
+    setStatus(t("status.fullFailed"), "error");
   }
 }
 
@@ -330,30 +349,25 @@ async function run(image, { cache = true } = {}) {
   try {
     if (cache) state.image = image;
     const threshold = parseFloat(el.conf.value);
-    const worldIn = letterbox(image, 480);
-    const cocoIn = letterbox(image, 640);
+    const input = letterbox(image, state.mode === "full" ? 480 : 640);
     const started = performance.now();
-    const worldOut = await state.session.run({ images: worldIn.tensor });
-    const cocoOut = state.coco ? await state.coco.run({ images: cocoIn.tensor }) : null;
+    const output = await state.session.run({ images: input.tensor });
     const elapsed = performance.now() - started;
 
-    const worldDets = decode(worldOut.output0, worldIn.scale, worldIn.padX, worldIn.padY, threshold, 0.45);
-    const cocoDets = cocoOut ? decode(cocoOut.output0, cocoIn.scale, cocoIn.padX, cocoIn.padY, threshold, 0.45)
-      .map((d) => ({ ...d, cls: COCO_MAP[d.cls] }))
-      .filter((d) => typeof d.cls === "number");
-    const merged = worldDets.slice();
-    for (const det of cocoDets) {
-      const duplicate = merged.some((other) => other.cls === det.cls && iou(other.box, det.box) > 0.5);
-      if (!duplicate) merged.push(det);
+    let detections = decode(output.output0, input.scale, input.padX, input.padY, threshold, 0.45);
+    if (state.mode === "fast") {
+      detections = detections
+        .map((d) => ({ ...d, cls: COCO_MAP[d.cls] }))
+        .filter((d) => typeof d.cls === "number");
     }
-    merged.sort((a, b) => b.score - a.score);
-    state.detections = merged;
+    detections.sort((a, b) => b.score - a.score);
+    state.detections = detections;
     state.elapsed = elapsed;
     el.latency.textContent = t("latency", { ms: elapsed.toFixed(1) });
-    el.count.textContent = state.detections.length;
+    el.count.textContent = detections.length;
     el.empty.style.display = "none";
     drawScene();
-    renderObjects(state.detections);
+    renderObjects(detections);
   } catch (error) {
     console.error(error);
     setStatus(t("status.error"), "error");
@@ -440,6 +454,8 @@ function bindEvents() {
     clearTimeout(timer);
     timer = setTimeout(() => run(state.image, { cache: false }), 120);
   });
+
+  if (el.mode) el.mode.addEventListener("click", () => { if (state.mode === "fast") loadFullModel(); });
 
   el.langToggle.addEventListener("click", () => {
     state.lang = state.lang === "en" ? "zh" : "en";
