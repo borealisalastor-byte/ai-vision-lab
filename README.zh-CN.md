@@ -28,7 +28,7 @@
 
 ```bash
 pip install -r requirements.txt
-python scripts/fetch_model.py            # 下载 omni191.onnx（50.8 MB，SHA-256 校验）
+python scripts/fetch_model.py            # 下载 omni191.onnx（62 MB (YOLO-World 50.8 + COCO 11)，SHA-256 校验）
 python scripts/detect.py samples/bus.jpg
 ```
 
@@ -60,16 +60,16 @@ python -m http.server 8000 -d docs
 ![处理流程](docs/assets/detection_pipeline.png)
 
 1. **Letterbox 480×480** —— 保持比例缩放、补边并归一化，全部在浏览器内完成。
-2. **YOLO-World v2-S ONNX** —— 开放词表检测器，文本嵌入里已经编码了 191 个类名（50.8 MB fp32，opset 17）。
-3. **解码 + 按类别 NMS** —— 把 `(1, 195, 4725)` 的原始输出解成候选框，同类重叠框做抑制。
+2. **YOLO-World v2-S ONNX + COCO YOLO11n** —— 开放词表检测器，文本嵌入里已经编码了 191 个类名（62 MB (YOLO-World 50.8 + COCO 11) fp32，opset 17）。
+3. **解码 + 按类别 NMS** —— COCO 模型给出的人框与 191 类结果合并，再把 `(1, 195, 4725)` 的原始输出解成候选框，同类重叠框做抑制。
 4. **绘制与汇总** —— 坐标缩放回原图，画框并按类别汇总数量与最高置信度。
 
 ## 实测性能
 
 | 运行位置 | 输入 | 单张耗时 | 模型体积 |
 | --- | --- | --- | --- |
-| Python + ONNX Runtime（CPU，32 核） | 480×480 | 47–64 ms | 50.8 MB |
-| 浏览器 + WebAssembly（笔记本，单线程） | 480×480 | 1.6–3.5 秒 | 50.8 MB |
+| Python + ONNX Runtime（CPU，32 核） | 480×480 | 47–64 ms | 62 MB (YOLO-World 50.8 + COCO 11) |
+| 浏览器 + WebAssembly（笔记本，单线程） | 480×480 | 1.6–3.5 秒 | 62 MB (YOLO-World 50.8 + COCO 11) |
 
 浏览器慢，是因为开放词表模型要保留 191 个类别嵌入、骨干也更重。页面会显示加载状态，首次推理包含预热。
 

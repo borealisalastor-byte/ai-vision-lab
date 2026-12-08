@@ -28,7 +28,7 @@ Upload a photo of a kitchen, desk, wardrobe or living room, and Vestra draws a b
 
 ```bash
 pip install -r requirements.txt
-python scripts/fetch_model.py            # downloads omni191.onnx (50.8 MB, SHA-256 checked)
+python scripts/fetch_model.py            # downloads omni191.onnx (62 MB (YOLO-World 50.8 + COCO 11), SHA-256 checked)
 python scripts/detect.py samples/bus.jpg
 ```
 
@@ -60,16 +60,16 @@ The page is **English by default**; the **中文** button at the bottom switches
 ![Pipeline](docs/assets/detection_pipeline.png)
 
 1. **Letterbox 480×480** — aspect ratio preserved, padded and normalized in the browser.
-2. **YOLO-World v2-S ONNX** — an open-vocabulary detector whose text embeddings already encode the 191 class names (50.8 MB fp32, opset 17).
-3. **Decode + class-aware NMS** — raw `(1, 195, 4725)` output becomes boxes; same-class overlaps are suppressed.
+2. **YOLO-World v2-S ONNX + COCO YOLO11n** — the open-vocabulary detector whose text embeddings already encode the 191 class names (62 MB (YOLO-World 50.8 + COCO 11) fp32, opset 17).
+3. **Decode + class-aware NMS** — person boxes from the COCO model are merged with the 191-class output, then raw `(1, 195, 4725)` output becomes boxes; same-class overlaps are suppressed.
 4. **Draw and summarise** — boxes are scaled back to the original image, grouped by class with counts and best score.
 
 ## Measured performance
 
 | Where | Input | Time per image | Model |
 | --- | --- | --- | --- |
-| Python + ONNX Runtime (CPU, 32 cores) | 480×480 | 47–64 ms | 50.8 MB |
-| Browser + WebAssembly (laptop, single thread) | 480×480 | 1.6–3.5 s | 50.8 MB |
+| Python + ONNX Runtime (CPU, 32 cores) | 480×480 | 47–64 ms | 62 MB (YOLO-World 50.8 + COCO 11) |
+| Browser + WebAssembly (laptop, single thread) | 480×480 | 1.6–3.5 s | 62 MB (YOLO-World 50.8 + COCO 11) |
 
 The browser is slower because an open-vocabulary model has to keep all 191 class embeddings and a heavier backbone. The page shows a loading state; the first inference includes warm-up.
 
