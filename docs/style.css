@@ -164,3 +164,20 @@ input[type="range"] { width: 100%; accent-color: var(--brand); margin-top: 6px; 
   margin-right: 10px;
 }
 .mode-toggle:hover { border-color: #2563eb; color: #2563eb; }
+
+/* upload history */
+.history { padding: 28px 0 8px; }
+.history-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.history-head h2 { margin: 0; font-size: 22px; }
+.history-actions { display: flex; align-items: center; gap: 10px; }
+.history-note { color: #b45309; font-size: 12px; max-width: 320px; }
+.history-empty { color: #64748b; font-size: 14px; margin: 0 0 8px; }
+.history-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.history-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; }
+.history-open { display: block; width: 100%; padding: 0; border: 0; background: #0b1220; cursor: pointer; aspect-ratio: 4 / 3; }
+.history-open img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.history-meta { display: flex; align-items: center; gap: 8px; padding: 8px 10px; font-size: 12px; color: #64748b; }
+.history-meta span:first-child { color: #0f172a; font-weight: 600; }
+.history-delete { margin-left: auto; border: 0; background: transparent; color: #94a3b8; font-size: 16px; cursor: pointer; line-height: 1; }
+.history-delete:hover { color: #dc2626; }
+#history-clear:disabled { opacity: 0.45; cursor: not-allowed; }

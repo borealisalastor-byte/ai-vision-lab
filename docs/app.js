@@ -42,6 +42,14 @@ const I18N = {
     "mode.full": "Full · 191 classes",
     "status.loadingFull": "Loading the 191-class model…",
     "status.fullFailed": "191-class model failed to load — staying in fast mode",
+    "history.title": "Your uploads",
+    "history.empty": "No uploads yet — choose a photo above.",
+    "history.clear": "Clear all",
+    "history.confirmClear": "Delete all saved uploads from this browser?",
+    "history.delete": "Delete this upload",
+    "history.reopen": "Reopen this upload",
+    "history.objects": "objects",
+    "history.degraded": "Storage is blocked here; uploads are kept for this session only.",
     "langButton": "中文",
     "docTitle": "Vestra · Detect every object in your photo",
   },
@@ -81,6 +89,14 @@ const I18N = {
     "mode.full": "完整 · 191 类",
     "status.loadingFull": "正在加载 191 类模型…",
     "status.fullFailed": "191 类模型加载失败，已回退到快速模式",
+    "history.title": "你的上传记录",
+    "history.empty": "还没有上传记录——先在上方选一张照片。",
+    "history.clear": "全部清空",
+    "history.confirmClear": "删除本浏览器里保存的所有上传照片？",
+    "history.delete": "删除这张照片",
+    "history.reopen": "重新打开这张照片",
+    "history.objects": "个目标",
+    "history.degraded": "当前环境禁止本地存储，上传记录仅在本次会话可见。",
     "langButton": "English",
     "docTitle": "Vestra · 识别照片里的每个物体",
   },
@@ -96,6 +112,9 @@ const state = {
   image: null,
   detections: [],
   elapsed: null,
+  history: [],
+  storageOk: true,
+  historyUrls: [],
 };
 
 const el = {
@@ -112,6 +131,10 @@ const el = {
   confValue: document.getElementById("conf-value"),
   langToggle: document.getElementById("lang-toggle"),
   mode: document.getElementById("mode-toggle"),
+  historyGrid: document.getElementById("history-grid"),
+  historyEmpty: document.getElementById("history-empty"),
+  historyNote: document.getElementById("history-note"),
+  historyClear: document.getElementById("history-clear"),
 };
 
 function t(key, vars = {}) {
@@ -131,6 +154,7 @@ function applyLanguage() {
   document.querySelectorAll("[data-i18n]").forEach((node) => { node.textContent = t(node.dataset.i18n); });
   document.querySelectorAll("[data-i18n-html]").forEach((node) => { node.innerHTML = t(node.dataset.i18nHtml); });
   el.langToggle.textContent = t("langButton");
+  renderHistory();
   if (state.ready) setStatus(t("status.ready"), "ready");
   if (state.elapsed !== null) el.latency.textContent = t("latency", { ms: state.elapsed.toFixed(1) });
   renderObjects(state.detections);
@@ -168,6 +192,7 @@ async function init() {
   try {
     await ensureOrt();
     await loadClasses();
+    await loadHistory();
     ort.env.wasm.numThreads = 1;
     ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.0/dist/";
     state.session = await ort.InferenceSession.create("assets/coco.onnx", {
@@ -415,6 +440,147 @@ async function buildSamples() {
   }
 }
 
+
+const HISTORY_DB = "vestra-history";
+const HISTORY_STORE = "uploads";
+const HISTORY_LIMIT = 24;
+let historyDB = null;
+
+function openHistoryDB() {
+  return new Promise((resolve, reject) => {
+    if (!("indexedDB" in window)) { reject(new Error("indexedDB unavailable")); return; }
+    const request = indexedDB.open(HISTORY_DB, 1);
+    request.onupgradeneeded = () => request.result.createObjectStore(HISTORY_STORE, { keyPath: "id" });
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+function historyRequest(mode, action) {
+  return new Promise((resolve, reject) => {
+    if (!historyDB) { reject(new Error("no history db")); return; }
+    const tx = historyDB.transaction(HISTORY_STORE, mode);
+    const request = action(tx.objectStore(HISTORY_STORE));
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function loadHistory() {
+  try {
+    historyDB = await openHistoryDB();
+    const rows = await historyRequest("readonly", (store) => store.getAll());
+    state.history = (rows || []).sort((a, b) => b.ts - a.ts);
+    state.storageOk = true;
+  } catch (error) {
+    historyDB = null;
+    state.storageOk = false;
+    state.history = state.history || [];
+  }
+  renderHistory();
+}
+
+function downscale(image, max = 720) {
+  const scale = Math.min(1, max / Math.max(image.width, image.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(image.width * scale);
+  canvas.height = Math.round(image.height * scale);
+  canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+  return new Promise((resolve) => canvas.toBlob((blob) => resolve(blob), "image/jpeg", 0.82));
+}
+
+async function archiveUpload(image) {
+  try {
+    const blob = await downscale(image);
+    const record = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      ts: Date.now(),
+      blob,
+      detections: state.detections.map((d) => ({ box: d.box, score: d.score, cls: d.cls })),
+      mode: state.mode,
+      latency: state.elapsed,
+    };
+    state.history.unshift(record);
+    if (state.history.length > HISTORY_LIMIT) {
+      const removed = state.history.splice(HISTORY_LIMIT);
+      if (historyDB) for (const item of removed) {
+        try { await historyRequest("readwrite", (store) => store.delete(item.id)); } catch (error) { /* best effort */ }
+      }
+    }
+    if (historyDB) {
+      await historyRequest("readwrite", (store) => store.put(record));
+    } else {
+      state.storageOk = false;
+    }
+  } catch (error) {
+    console.warn("history write failed", error);
+    state.storageOk = false;
+  }
+  renderHistory();
+}
+
+function formatTime(ts) {
+  const date = new Date(ts);
+  return `${date.getMonth() + 1}/${date.getDate()} ${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+}
+
+function renderHistory() {
+  if (!el.historyGrid) return;
+  state.historyUrls.forEach((url) => URL.revokeObjectURL(url));
+  state.historyUrls = [];
+  el.historyGrid.innerHTML = "";
+  el.historyEmpty.style.display = state.history.length ? "none" : "block";
+  el.historyNote.textContent = state.storageOk ? "" : t("history.degraded");
+  el.historyClear.disabled = state.history.length === 0;
+
+  for (const record of state.history) {
+    const url = URL.createObjectURL(record.blob);
+    state.historyUrls.push(url);
+    const card = document.createElement("article");
+    card.className = "history-card";
+    const count = record.detections.length;
+    card.innerHTML = `
+      <button class="history-open" type="button" title="${t("history.reopen")}">
+        <img src="${url}" alt="" loading="lazy" />
+      </button>
+      <div class="history-meta">
+        <span>${count} ${t("history.objects")}</span>
+        <span>${formatTime(record.ts)}</span>
+        <button class="history-delete" type="button" aria-label="${t("history.delete")}">×</button>
+      </div>`;
+    card.querySelector(".history-open").addEventListener("click", async () => {
+      const image = await loadImage(url);
+      state.image = image;
+      state.detections = record.detections;
+      state.elapsed = record.latency || null;
+      el.count.textContent = String(record.detections.length);
+      el.latency.textContent = record.latency ? t("latency", { ms: record.latency.toFixed(1) }) : "—";
+      el.empty.style.display = "none";
+      drawScene();
+      renderObjects(record.detections);
+      document.getElementById("demo").scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    card.querySelector(".history-delete").addEventListener("click", async () => {
+      state.history = state.history.filter((item) => item.id !== record.id);
+      if (historyDB) {
+        try { await historyRequest("readwrite", (store) => store.delete(record.id)); } catch (error) { /* best effort */ }
+      }
+      renderHistory();
+    });
+    el.historyGrid.appendChild(card);
+  }
+}
+
+async function clearHistory() {
+  if (!state.history.length) return;
+  if (!window.confirm(t("history.confirmClear"))) return;
+  state.history = [];
+  if (historyDB) {
+    try { await historyRequest("readwrite", (store) => store.clear()); } catch (error) { /* best effort */ }
+  }
+  renderHistory();
+}
+
 function bindEvents() {
   el.file.addEventListener("change", async (event) => {
     const file = event.target.files && event.target.files[0];
@@ -425,6 +591,7 @@ function bindEvents() {
       state.image = image;
       el.samples.querySelectorAll(".sample").forEach((node) => node.classList.remove("active"));
       await run(image);
+      await archiveUpload(image);
     } finally {
       URL.revokeObjectURL(url);
       el.file.value = "";
@@ -444,7 +611,8 @@ function bindEvents() {
     if (!file) return;
     const image = await loadImage(URL.createObjectURL(file));
     state.image = image;
-    run(image);
+    await run(image);
+    await archiveUpload(image);
   });
 
   let timer = null;
@@ -456,6 +624,8 @@ function bindEvents() {
   });
 
   if (el.mode) el.mode.addEventListener("click", () => { if (state.mode === "fast") loadFullModel(); });
+
+  if (el.historyClear) el.historyClear.addEventListener("click", clearHistory);
 
   el.langToggle.addEventListener("click", () => {
     state.lang = state.lang === "en" ? "zh" : "en";
