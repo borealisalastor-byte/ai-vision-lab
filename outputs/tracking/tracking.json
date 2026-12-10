@@ -1,0 +1,192 @@
+{
+  "video": "demo_pan.mp4",
+  "frames": 120,
+  "fps": 24.0,
+  "stride": 1,
+  "conf": 0.25,
+  "unique_tracks": 17,
+  "mean_track_frames": 55.8,
+  "detect_ms_mean": 586.32,
+  "class_histogram": {
+    "Person": 6,
+    "Coat": 3,
+    "Jacket": 2,
+    "Jeans": 2,
+    "Bus": 1,
+    "Sweater": 1,
+    "Sunglasses": 1,
+    "Trash can": 1
+  },
+  "tracks": [
+    {
+      "id": 1,
+      "class_id": 190,
+      "first_frame": 2,
+      "frames": 112,
+      "score": 0.4875,
+      "last_frame": 113,
+      "class_name": "Person",
+      "lifespan": 112
+    },
+    {
+      "id": 2,
+      "class_id": 190,
+      "first_frame": 2,
+      "frames": 59,
+      "score": 0.3635,
+      "last_frame": 62,
+      "class_name": "Person",
+      "lifespan": 61
+    },
+    {
+      "id": 3,
+      "class_id": 63,
+      "first_frame": 2,
+      "frames": 42,
+      "score": 0.2792,
+      "last_frame": 43,
+      "class_name": "Jacket",
+      "lifespan": 42
+    },
+    {
+      "id": 4,
+      "class_id": 63,
+      "first_frame": 2,
+      "frames": 91,
+      "score": 0.2742,
+      "last_frame": 94,
+      "class_name": "Jacket",
+      "lifespan": 93
+    },
+    {
+      "id": 6,
+      "class_id": 163,
+      "first_frame": 10,
+      "frames": 110,
+      "score": 0.9279,
+      "last_frame": 119,
+      "class_name": "Bus",
+      "lifespan": 110
+    },
+    {
+      "id": 9,
+      "class_id": 190,
+      "first_frame": 13,
+      "frames": 106,
+      "score": 0.5661,
+      "last_frame": 119,
+      "class_name": "Person",
+      "lifespan": 107
+    },
+    {
+      "id": 10,
+      "class_id": 190,
+      "first_frame": 13,
+      "frames": 107,
+      "score": 0.9037,
+      "last_frame": 119,
+      "class_name": "Person",
+      "lifespan": 107
+    },
+    {
+      "id": 12,
+      "class_id": 66,
+      "first_frame": 21,
+      "frames": 99,
+      "score": 0.3725,
+      "last_frame": 119,
+      "class_name": "Jeans",
+      "lifespan": 99
+    },
+    {
+      "id": 13,
+      "class_id": 64,
+      "first_frame": 21,
+      "frames": 99,
+      "score": 0.3754,
+      "last_frame": 119,
+      "class_name": "Coat",
+      "lifespan": 99
+    },
+    {
+      "id": 22,
+      "class_id": 190,
+      "first_frame": 39,
+      "frames": 81,
+      "score": 0.8924,
+      "last_frame": 119,
+      "class_name": "Person",
+      "lifespan": 81
+    },
+    {
+      "id": 26,
+      "class_id": 64,
+      "first_frame": 45,
+      "frames": 8,
+      "score": 0.2981,
+      "last_frame": 64,
+      "class_name": "Coat",
+      "lifespan": 20
+    },
+    {
+      "id": 38,
+      "class_id": 64,
+      "first_frame": 63,
+      "frames": 3,
+      "score": 0.2982,
+      "last_frame": 69,
+      "class_name": "Coat",
+      "lifespan": 7
+    },
+    {
+      "id": 44,
+      "class_id": 62,
+      "first_frame": 74,
+      "frames": 1,
+      "score": 0.2657,
+      "last_frame": 74,
+      "class_name": "Sweater",
+      "lifespan": 1
+    },
+    {
+      "id": 48,
+      "class_id": 88,
+      "first_frame": 86,
+      "frames": 17,
+      "score": 0.2914,
+      "last_frame": 117,
+      "class_name": "Sunglasses",
+      "lifespan": 32
+    },
+    {
+      "id": 52,
+      "class_id": 139,
+      "first_frame": 102,
+      "frames": 2,
+      "score": 0.3065,
+      "last_frame": 104,
+      "class_name": "Trash can",
+      "lifespan": 3
+    },
+    {
+      "id": 53,
+      "class_id": 190,
+      "first_frame": 112,
+      "frames": 8,
+      "score": 0.8429,
+      "last_frame": 119,
+      "class_name": "Person",
+      "lifespan": 8
+    },
+    {
+      "id": 55,
+      "class_id": 66,
+      "first_frame": 117,
+      "frames": 3,
+      "score": 0.4346,
+      "last_frame": 119,
+      "class_name": "Jeans",
+      "lifespan": 3
+    }
+  ]
+}

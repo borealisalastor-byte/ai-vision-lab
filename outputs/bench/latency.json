@@ -1,0 +1,70 @@
+{
+  "environment": {
+    "python": "3.13.13",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel"
+  },
+  "repeats": 12,
+  "runs": [
+    {
+      "config": "COCO 80 \u00b7 320",
+      "label": "COCO 320",
+      "input": "320x320",
+      "model": "coco.onnx",
+      "letterbox_ms": 106.96,
+      "inference_ms": 117.74,
+      "decode_ms": 14.57,
+      "total_ms": 239.27,
+      "p95_total_ms": 303.34,
+      "fps": 4.18
+    },
+    {
+      "config": "COCO 80 \u00b7 480",
+      "label": "COCO 480",
+      "input": "480x480",
+      "model": "coco.onnx",
+      "letterbox_ms": 72.03,
+      "inference_ms": 221.78,
+      "decode_ms": 12.86,
+      "total_ms": 306.67,
+      "p95_total_ms": 344.16,
+      "fps": 3.26
+    },
+    {
+      "config": "COCO 80 \u00b7 640",
+      "label": "COCO 640",
+      "input": "640x640",
+      "model": "coco.onnx",
+      "letterbox_ms": 93.24,
+      "inference_ms": 348.84,
+      "decode_ms": 16.29,
+      "total_ms": 458.38,
+      "p95_total_ms": 568.71,
+      "fps": 2.18
+    },
+    {
+      "config": "191 classes \u00b7 480",
+      "label": "191-class 480",
+      "input": "480x480",
+      "model": "omni191.onnx",
+      "letterbox_ms": 68.11,
+      "inference_ms": 850.6,
+      "decode_ms": 24.1,
+      "total_ms": 942.81,
+      "p95_total_ms": 1075.88,
+      "fps": 1.06
+    },
+    {
+      "config": "Hybrid end-to-end \u00b7 480/640",
+      "label": "Hybrid 480+640",
+      "input": "480 + 640",
+      "model": "omni191 + coco",
+      "letterbox_ms": 0.0,
+      "inference_ms": 1420.21,
+      "decode_ms": 0.0,
+      "total_ms": 1420.21,
+      "p95_total_ms": 1601.31,
+      "fps": 0.7
+    }
+  ]
+}

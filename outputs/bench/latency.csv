@@ -1,0 +1,6 @@
+config,label,input,model,letterbox_ms,inference_ms,decode_ms,total_ms,p95_total_ms,fps
+COCO 80 · 320,COCO 320,320x320,coco.onnx,106.96,117.74,14.57,239.27,303.34,4.18
+COCO 80 · 480,COCO 480,480x480,coco.onnx,72.03,221.78,12.86,306.67,344.16,3.26
+COCO 80 · 640,COCO 640,640x640,coco.onnx,93.24,348.84,16.29,458.38,568.71,2.18
+191 classes · 480,191-class 480,480x480,omni191.onnx,68.11,850.6,24.1,942.81,1075.88,1.06
+Hybrid end-to-end · 480/640,Hybrid 480+640,480 + 640,omni191 + coco,0.0,1420.21,0.0,1420.21,1601.31,0.7

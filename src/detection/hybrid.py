@@ -26,9 +26,18 @@ class HybridDetector:
     reliably. Person boxes from COCO are merged with the world-model detections.
     """
 
-    def __init__(self, world_path: str | Path, coco_path: str | Path, world_size: int = 480, coco_size: int = 640) -> None:
-        self.world = Detector(world_path, size=world_size)
-        self.coco = Detector(coco_path, size=coco_size)
+    def __init__(
+        self,
+        world_path: str | Path,
+        coco_path: str | Path,
+        world_size: int = 480,
+        coco_size: int = 640,
+        num_threads: int | None = None,
+    ) -> None:
+        # One shared thread budget for both sessions: they run sequentially, so
+        # splitting the cores between them avoids oversubscription.
+        self.world = Detector(world_path, size=world_size, num_threads=num_threads)
+        self.coco = Detector(coco_path, size=coco_size, num_threads=num_threads)
 
     def warmup(self) -> None:
         self.world.warmup()

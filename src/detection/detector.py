@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import os
 import time
 from pathlib import Path
 
@@ -14,16 +15,37 @@ from .postprocess import Detection, decode
 from .preprocess import letterbox
 
 
+def default_threads() -> int:
+    """Intra-op thread count for one session.
+
+    ONNX Runtime defaults to one worker per core. With two sessions alive (the
+    hybrid pipeline keeps YOLO-World and COCO loaded together) that becomes
+    2 x 32 spinning threads on a many-core laptop, and throughput collapses.
+    A small fixed pool keeps both sessions well behaved on one CPU.
+    """
+    return max(1, min(4, os.cpu_count() or 1))
+
+
 class Detector:
-    def __init__(self, model_path: str | Path, providers: list[str] | None = None, size: int = 480) -> None:
+    def __init__(
+        self,
+        model_path: str | Path,
+        providers: list[str] | None = None,
+        size: int = 480,
+        num_threads: int | None = None,
+    ) -> None:
         self.model_path = Path(model_path)
         self.size = size
         if not self.model_path.exists():
             raise FileNotFoundError(
                 f"model not found: {self.model_path}. Run `python scripts/fetch_model.py` first."
             )
+        options = ort.SessionOptions()
+        options.intra_op_num_threads = int(num_threads or default_threads())
+        options.inter_op_num_threads = 1
+        options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
         self.session = ort.InferenceSession(
-            str(self.model_path), providers=providers or ["CPUExecutionProvider"]
+            str(self.model_path), options, providers=providers or ["CPUExecutionProvider"]
         )
         self.input_name = self.session.get_inputs()[0].name
         self.output_name = self.session.get_outputs()[0].name

@@ -1,50 +1,60 @@
-# Vestra · 191 种日常物品，在浏览器里直接识别
+# Vestra Studio · 在浏览器里检测、跟踪并批量扫描 191 种日常物品
 
 [English](README.md) | **简体中文**
 
-[![在线演示](https://img.shields.io/badge/%E5%9C%A8%E7%BA%BF%E6%BC%94%E7%A4%BA-%E6%B5%8F%E8%A7%88%E5%99%A8%E5%8D%B3%E5%8F%AF%E8%AF%95-2F6BFF?style=flat-square)](https://borealisalastor-byte.github.io/ai-vision-lab/)
-[![类别](https://img.shields.io/badge/%E6%97%A5%E5%B8%B8%E7%B1%BB%E5%88%AB-191-12B76A?style=flat-square)](#类别清单)
-[![运行时](https://img.shields.io/badge/%E8%BF%90%E8%A1%8C%E6%97%B6-ONNX%20%2B%20WebAssembly-005CED?style=flat-square)](https://onnxruntime.ai/)
-[![许可证](https://img.shields.io/badge/license-AGPL--3.0-blue?style=flat-square)](LICENSE)
+[![在线演示](https://img.shields.io/badge/demo-浏览器直接打开-2F6BFF?style=flat-square)](https://borealisalastor-byte.github.io/ai-vision-lab/)
+[![类别](https://img.shields.io/badge/日常类别-191-12B76A?style=flat-square)](#类别清单)
+[![模式](https://img.shields.io/badge/模式-图片%20%C2%B7%20实时%20%C2%B7%20批量-8B5CF6?style=flat-square)](#三种模式)
+[![运行时](https://img.shields.io/badge/运行时-ONNX%20%2B%20WebAssembly-005CED?style=flat-square)](https://onnxruntime.ai/)
+[![许可](https://img.shields.io/badge/license-AGPL--3.0-blue?style=flat-square)](LICENSE)
 
-上传一张厨房、书桌、衣柜或客厅的照片，Vestra 会把认出的日常物品逐个框出来——共 191 类，从盘子、马克杯到笔记本电脑、锤子和瑜伽垫。检测通过 WebAssembly 在本地完成，图片不会被上传。
+同一套本地模型，三种用法：给照片标注物体、用摄像头持续跟踪并保持编号、或一次扫描整批照片并导出
+一份 CSV。检测、跟踪和导出都在浏览器里完成——任何一帧都不会离开设备。
 
-**在线体验：** https://borealisalastor-byte.github.io/ai-vision-lab/
+**在线演示：** https://borealisalastor-byte.github.io/ai-vision-lab/
 
-> 这个仓库原先做的是 Fashion-MNIST 服饰分类。分类器代码与图表仍保留在 `src/` 和 `outputs/` 中，但项目主线已经切换为 191 类物体检测。
+> 这个仓库最早是一个 Fashion-MNIST 服饰分类器。那些模块仍保留在 `src/` 里作参考，
+> 现在项目的主体是 191 类检测、多目标跟踪与 `docs/` 里的 Studio 前端。
 
 ---
 
-## 改了什么
+## v3 改了什么
 
-| 之前 | 现在 |
+| 之前（v2） | 现在（v3 Studio） |
 | --- | --- |
-| 一张图只判断一件衣服 | 一张照片里多个物体，逐个画框 |
-| 10 个服饰类别 | **191 个日常类别**（你给的 190 项 + `Person`） |
-| 只有分类结果 | 检测：边框、类别、置信度、按类计数 |
-| 静态结果图 | 上传自己的照片，页面内直接看结果 |
+| 一次只能处理一张图 | 同一页面里的 **图片 · 实时摄像头 · 批量** 三种模式 |
+| 静态边框 | 实时模式下有**稳定跟踪编号**、运动轨迹与卡尔曼预测 |
+| 两个模型都在主线程按需加载 | 检测放进 **Web Worker**，实时画面仍以 60 fps 绘制 |
+| 只有「单图耗时」 | **耗时分解**（预处理 / 推理 / 解码）、类别直方图、置信度分布 |
+| 结果拿不走 | 单张与整批都支持 **JSON / CSV 导出** |
+| Python 脚本只能检测 | **SORT 跟踪器**、视频跟踪脚本、基准测试脚本与单元测试 |
+| 默认 32 线程的 ONNX 会话 | 限制会话线程数，两个模型不再互相抢核 |
+
+## 三种模式
+
+**图片** —— 拖入照片或点选示例，画布上直接出现边框、标签与按类计数，分析面板显示这次推理的时间
+花在哪里；`导出 JSON` / `导出 CSV` 可以把结果写出来。
+
+**实时摄像头** —— 打开摄像头，或直接用内置演示片段（没有摄像头时也能看）。画面在本机画布里读取，
+送进 Worker 分析，页面与此同时仍按屏幕刷新率绘制。每个目标都有编号（如 `#12 Person 0.91`）、
+渐隐的运动轨迹，并在短暂漏检时保持编号。HUD 会把画面帧率、检测频率和输入分辨率分开显示——它们
+本来就不是一个数字。
+
+**批量** —— 一次拖入多张照片，点 `开始扫描`，逐张排队、检测、汇总：总物体数、不同类别数、总耗时、
+单图平均耗时；整批结果可以导出一份 CSV。
 
 ## 本地运行
 
 ```bash
 pip install -r requirements.txt
-python scripts/fetch_model.py            # 下载 omni191.onnx（62 MB (YOLO-World 50.8 + COCO 11)，SHA-256 校验）
-python scripts/detect.py samples/bus.jpg
+python scripts/fetch_model.py            # 下载 omni191.onnx + coco.onnx，校验 SHA-256
+
+python scripts/detect.py samples/bus.jpg # 单图检测 -> outputs/detection/
+python tests/test_tracker.py             # 10 个跟踪器测试，不需要模型
+python scripts/make_demo_clip.py         # 生成 samples/demo_pan.mp4（合成平移片段）
+python scripts/track_video.py            # 生成 tracked.mp4、tracking.json 与拼图
+python scripts/benchmark.py              # 生成 latency.csv/json 与 latency_breakdown.png
 ```
-
-自带公交车照片的真实输出（480 输入，CPU）：
-
-```text
-bus.jpg  810x1080  63.6 ms  6 objects
-  Bus 公交车                  0.79  [17, 226, 802, 760]
-  Coat 外套                  0.37  [56, 449, 204, 706]
-  Jacket 夹克                0.45  [222, 474, 346, 724]
-  Jeans 牛仔裤                0.33  [53, 690, 206, 859]
-  Person 人                 0.31  [668, 395, 807, 878]
-  Person 人                 0.28  [48, 394, 246, 906]
-```
-
-标注图写入 `outputs/detection/`。可用参数：`--conf 0.4`（更严格）、`--no-zh`（只显示英文）、`--model`（换自定义 ONNX）。
 
 浏览器演示：
 
@@ -53,43 +63,91 @@ python -m http.server 8000 -d docs
 # 打开 http://localhost:8000
 ```
 
-页面**默认英文**，底部的「中文」按钮会切换全部文案，包括物体名称。内置 8 个示例场景、拖拽上传、置信度滑块和按类别汇总。
+页面**默认英文**，底部的 **中文** 按钮会切换所有文案，包括物体名称与实时模式的标签。页面内置
+八个示例场景，支持拖拽上传、置信度滑杆，以及上传记录（`IndexedDB`，最近 24 张，可回看、删除、
+清空）。
 
-页面默认进入**快速模式**（COCO 80 类，约 1.3 秒，对人物最稳），避免低内存标签页同时驻留两个模型；点「完整 · 191 类」会按需加载开放词表模型（约 3.2 秒一张），加载失败时自动留在快速模式而不是整页报错。
+## 跟踪
 
-## 工作原理
+![跟踪拼图](outputs/tracking/tracking_strip.jpg)
 
-![处理流程](docs/assets/detection_pipeline.png)
+Python 侧的跟踪器是 [`src/detection/tracker.py`](src/detection/tracker.py) 里的精简 SORT：
 
-1. **Letterbox 480×480** —— 保持比例缩放、补边并归一化，全部在浏览器内完成。
-2. **YOLO-World v2-S ONNX + COCO YOLO11n** —— 开放词表检测器，文本嵌入里已经编码了 191 个类名（62 MB (YOLO-World 50.8 + COCO 11) fp32，opset 17）。
-3. **解码 + 按类别 NMS** —— COCO 模型给出的人框与 191 类结果合并，再把 `(1, 195, 4725)` 的原始输出解成候选框，同类重叠框做抑制。
-4. **绘制与汇总** —— 坐标缩放回原图，画框并按类别汇总数量与最高置信度。
+1. **匀速卡尔曼滤波**，状态为 `(cx, cy, w, h)` 及其速度，预测每条轨迹下一帧的位置。
+2. **匈牙利匹配**（`scipy.optimize.linear_sum_assignment`）把预测与检测配对。
+3. **按类别门控**：`Cup` 的检测不会继承 `Bowl` 的轨迹，这消除了开放词表检测里最常见的换号来源。
+4. **生命周期**：连续命中 `min_hits` 次才转为确认状态，连续 `max_age` 帧丢失后退休，因此单帧误检
+   不会变成稳定编号。
+
+在合成平移片段上运行（120 帧、24 fps、两个检测器）：
+
+```text
+demo_pan.mp4  120 frames @ 24 fps  stride 1
+  unique tracks 17  mean lifetime 55.8 frames  detect 586.3 ms/frame
+  #1   Person     frames 112  span   2-113 score 0.49
+  #6   Bus        frames 110  span  10-119 score 0.93
+  #9   Person     frames 108  span  13-119 score 0.57
+```
+
+`tracking.json` 记录每条轨迹的类别、帧区间、命中次数与分数，`tracking_strip.jpg` 就是上面的
+四帧拼图。
+
+浏览器侧在 [`docs/vcore.js`](docs/vcore.js) 里用了同一思路的轻量版：带速度预测的按类别 IoU 匹配，
+外加按编号的显示平滑，让边框在检测间隔里平滑移动，而不是按 1–3 Hz 一跳一跳。
 
 ## 实测性能
 
-| 运行位置 | 输入 | 单张耗时 | 模型体积 |
-| --- | --- | --- | --- |
-| Python + ONNX Runtime（CPU，32 核） | 480×480 | 47–64 ms | 62 MB (YOLO-World 50.8 + COCO 11) |
-| 浏览器 + WebAssembly（笔记本，单线程） | 480×480 | 1.6–3.5 秒 | 62 MB (YOLO-World 50.8 + COCO 11) |
+`scripts/benchmark.py` 把「单图耗时」掩盖的三段成本拆开：
 
-浏览器慢，是因为开放词表模型要保留 191 个类别嵌入、骨干也更重。页面会显示加载状态，首次推理包含预热。
+| 配置 | 预处理 | 推理 | 解码 + NMS | 总计 | 吞吐 |
+| --- | --- | --- | --- | --- | --- |
+| COCO 80 · 320 px | 107 ms | 118 ms | 15 ms | **239 ms** | 4.2 fps |
+| COCO 80 · 480 px | 72 ms | 222 ms | 13 ms | **307 ms** | 3.3 fps |
+| COCO 80 · 640 px | 93 ms | 349 ms | 16 ms | **458 ms** | 2.2 fps |
+| 191 类 · 480 px | 68 ms | 851 ms | 24 ms | **943 ms** | 1.1 fps |
+| 混合端到端（480 + 640） | — | — | — | **1420 ms** | 0.7 fps |
+
+![耗时分解](outputs/bench/latency_breakdown.png)
+
+这些数字来自开发本仓库的 Windows 笔记本，**测量时有后台服务占着大约半个核**；同一脚本在机器空闲时
+测得的数字快 3–4 倍（COCO 320 为 34 ms，混合约 0.6 s）。因此绝对延迟取决于机器与负载，可复现的是
+耗时构成的比例；脚本会把运行环境写进 `latency.json`。
+
+浏览器（WebAssembly、单线程）里，实时画面能保持 **57 fps 的绘制**，检测频率约 **1.2 Hz（480 px，
+每次约 0.75 秒）**——这也是为什么边框要在两次检测之间做插值，而不是直接跳到结果。
+
+## 工作原理
+
+![流水线](docs/assets/detection_pipeline.png)
+
+1. **Letterbox** —— 保持比例缩放、填充并归一化，全部在画布里完成，没有服务器往返。
+2. **两个检测器** —— `YOLO11n` COCO 模型（11 MB）负责人与常见物体，`YOLO-World v2-S` 开放词表模型
+   （51 MB）覆盖 191 类清单；COCO 的人体框会与世界模型的输出融合。
+3. **解码 + 按类别 NMS** —— 原始 `(1, C, A)` 张量变成框、分数与类别，重叠按类别抑制，杯子与碗可以
+   共存。
+4. **跟踪**（实时模式）—— 卡尔曼预测、匈牙利匹配、编号生命周期、运动轨迹。
+
+页面里三条执行路径共用同一套权重：图片模式跑在主线程，实时模式跑在 Worker，批量模式按队列顺序
+执行并逐张显示进度。
 
 ## 检测效果
 
-![公交车场景](outputs/detection/bus_zh.jpg)
+![巴士场景](outputs/detection/bus_en.jpg)
 
-![书桌场景](outputs/detection/desk_zh.jpg)
+![桌面场景](outputs/detection/desk_en.jpg)
 
-![工作台场景](outputs/detection/workspace_zh.jpg)
+![办公区](outputs/detection/workspace_en.jpg)
 
-![融合前后对比](outputs/detection/fusion_comparison.png)
+![融合对比](outputs/detection/fusion_comparison.png)
 
-以上结果均由双模型融合在置信度 0.25 下产出。对比图展示了同一批图片在“只用世界模型”（灰色）与“融合 COCO”（蓝色）下的差异：合影中的人框从 0 变成 18，三张图的目标总数都有提升。出于隐私考虑，合影原图不对外发布，只展示统计数字。
+三张图都由混合检测器在置信度 0.25 下产生。对比图把同样场景下的「仅世界模型」（灰色）与「COCO 融合
+后」（蓝色）放在一起：合影里的人体框从 0 变成 18，每个场景的目标数都有增加。合影本身因隐私原因
+不公开，只展示计数。
 
 ## 类别清单
 
-共 191 类：你列出的 190 项（厨房餐具、家电、家具、卧室、卫浴、衣物、鞋包、电子、办公、清洁、五金、园艺、交通、食品、文娱），外加一个 `Person`，让有人的照片能框出人。
+共 191 类：你列出的 190 项（厨房与餐具、家电、家具、卧室、卫浴、衣物、鞋履、包袋、电子设备、办公、
+清洁、工具、园艺、交通、食品、文娱）再加上 `Person`，这样有人的照片也能画出人体框。
 
 | 分组 | 示例 | 数量 |
 | --- | --- | --- |
@@ -116,39 +174,61 @@ python -m http.server 8000 -d docs
 
 ```text
 ai-vision-lab/
-├── src/detection/          # letterbox、解码/NMS、ONNX 封装、191 类标签
-│   ├── preprocess.py
-│   ├── postprocess.py
-│   ├── detector.py
-│   └── labels.py
+├── src/detection/
+│   ├── preprocess.py        # letterbox 与张量构造
+│   ├── postprocess.py       # 解码 + 按类别 NMS
+│   ├── detector.py          # ONNX 会话封装（限制线程数）
+│   ├── hybrid.py            # COCO + 世界模型融合
+│   ├── tracker.py           # 卡尔曼 + 匈牙利多目标跟踪
+│   ├── video.py             # 通过 ffmpeg 写 H.264（OpenCV 兜底）
+│   ├── labels.py            # 191 类名称、中文标签与配色
+│   └── coco_map.py          # COCO -> Vestra 类别映射
 ├── scripts/
-│   ├── fetch_model.py      # 从 Release 下载并校验 SHA-256
-│   └── detect.py           # 命令行检测并输出标注图
-├── docs/                   # 浏览器演示（GitHub Pages）
-│   ├── index.html、app.js、style.css
-│   └── assets/             # omni191.onnx、classes.json、样例图、流程图
-├── tools/make_detection_diagram.py
-├── samples/                # 10 张实拍图 + credits.json
-├── outputs/detection/      # 标注结果
-└── src/                    # 原 Vestra 分类器代码（保留作参考）
+│   ├── fetch_model.py       # 从 Release 下载并校验 SHA-256
+│   ├── detect.py            # 单图命令行
+│   ├── make_demo_clip.py    # 合成平移演示片段
+│   ├── track_video.py       # 检测 + 跟踪 -> mp4、JSON、拼图
+│   └── benchmark.py         # 耗时分解与吞吐图
+├── tests/test_tracker.py    # 10 个单元测试：编号、遮挡、类别
+├── docs/                    # Studio（GitHub Pages）
+│   ├── index.html, style.css
+│   ├── app.js               # 图片 / 实时 / 批量界面、双语、分析、导出
+│   ├── vcore.js             # 解码、NMS、跟踪器（与 Worker 共用）
+│   ├── worker.js            # ONNX Runtime Web 推理，脱离主线程
+│   └── assets/              # 模型、标签、示例图、演示片段
+├── outputs/
+│   ├── detection/           # 标注后的照片
+│   ├── tracking/            # tracked.mp4、tracking.json、拼图
+│   ├── bench/               # latency.csv/json 与图
+│   └── figures/             # 旧分类器的图表（保留）
+└── samples/                 # 10 张照片、演示片段、致谢
 ```
 
 ## 模型与致谢
 
-- 检测器：**YOLO-World v2-S**（开放词表），由 Ultralytics 导出并内置 191 个文本提示；权重为 **AGPL-3.0**，因此本仓库同样以 AGPL-3.0 发布，见 [LICENSE](LICENSE)。
-- 模型从本仓库 Release `v2.0.0` 下载，并用固定 SHA-256 校验。
-- 示例图片：`bus.jpg`/`zidane.jpg` 来自 Ultralytics 示例资源；其余 8 张为 Unsplash 照片，作者与来源记录在 [`samples/credits.json`](samples/credits.json)。
+- 检测器：**YOLO-World v2-S**（开放词表，内置 191 个文本提示）与 **YOLO11n**（COCO），由 Ultralytics
+  导出。权重为 **AGPL-3.0**，因此本仓库整体也是 AGPL-3.0——见 [LICENSE](LICENSE) 与
+  [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+- 两个 ONNX 文件都从本仓库 Release `v2.0.0` 下载，并按固定的 SHA-256 校验。
+- 示例照片：`bus.jpg` / `zidane.jpg` 来自 Ultralytics 演示素材，另外八张来自 Unsplash，署名见
+  [`samples/credits.json`](samples/credits.json)。
+- `samples/demo_pan.mp4` 是合成的：由 `scripts/make_demo_clip.py` 在这两张照片上滑动窗口生成。
 
-## 已知限制
+## 局限
 
-- **零样本，未微调。** 开放词表检测弱于有监督检测器：相似物体会误判（马克杯 vs 杯子、钱包 vs 手机），极小物件（订书钉、回形针、牙线）容易漏。
-- **51 MB 下载、浏览器单张1.6–3.5 秒。** Python 路径为 47–64 ms。
-- 相似类别会互相竞争：`Cup`/`Mug`/`Glass`、`Sofa`/`Armchair`、`Shirt`/`T-shirt` 经常混淆。
-- 不做跟踪、分割，也不支持按类别单独设阈值。
+- **零样本，未微调。** 开放词表检测在相似类别（`Cup`/`Mug`/`Glass`、`Sofa`/`Armchair`）和很小的
+  物体上弱于有监督检测器。
+- **标签页里同时只驻留一个模型。** 页面常驻 11 MB 的 COCO 模型，只有选择 191 类时才加载 51 MB 的
+  模型，因为低内存标签页扛不住两个。
+- **WebAssembly 单线程。** GitHub Pages 无法使用 `SharedArrayBuffer`，浏览器路径比 Python 路径慢
+  数倍。
+- **跟踪只依赖 IoU 与运动。** 同类物体高速交叉时可能换号，没有外观特征或重识别。
+- **没有分割，也没有按类阈值。** 实时模式只有一个全局置信度阈值。
 
-## 后续计划
+## 路线图
 
-- 用少量人工标注数据微调 YOLO-World，优先提升厨房、书桌、衣柜三类场景。
-- 把 191 类模型蒸馏成更轻的学生模型，让浏览器端降到 1 秒以内。
-- 增加分类别阈值与「隐藏低置信度」开关。
-- 导出 TFLite，支持移动端离线使用。
+- 在小型精选数据集（厨房、桌面、衣柜）上微调开放词表检测器。
+- 把 191 类模型蒸馏成更轻的学生模型，争取浏览器端亚秒级推理。
+- 增加按类别阈值与「隐藏低置信度」开关。
+- 给跟踪器加外观嵌入，处理同类交叉与更长遮挡。
+- 导出 TFLite 版本，支持移动端离线使用。

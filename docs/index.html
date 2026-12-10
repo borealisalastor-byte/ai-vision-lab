@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Vestra · Detect every object in your photo</title>
-<meta name="description" content="Vestra detects 80 kinds of everyday objects in your photos, entirely in the browser. Upload an image and see boxes, labels and confidence." />
+<title>Vestra Studio · detect, track and batch-scan objects in your browser</title>
+<meta name="description" content="Vestra Studio detects 191 everyday object classes in images, tracks objects live from your camera, and scans whole batches — all locally in the browser." />
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔍</text></svg>" />
 <link rel="stylesheet" href="style.css" />
 </head>
@@ -14,77 +14,195 @@
     <a class="brand" href="#top">
       <span class="brand-mark">◎</span>
       <span>Vestra</span>
+      <span class="badge">Studio</span>
     </a>
     <nav class="nav-links">
-      <a href="#demo" data-i18n="nav.demo">Demo</a>
+      <a href="#studio" data-i18n="nav.studio">Studio</a>
+      <a href="#history" data-i18n="nav.history">Uploads</a>
       <a href="#how" data-i18n="nav.how">How it works</a>
-      <a class="ghost" href="https://github.com/borealisalastor-byte/omnilens" target="_blank" rel="noopener">GitHub ↗</a>
+      <a class="ghost" href="https://github.com/borealisalastor-byte/ai-vision-lab" target="_blank" rel="noopener">GitHub ↗</a>
     </nav>
   </div>
 </header>
 
 <main id="top">
   <section class="hero wrap">
-    <p class="eyebrow" data-i18n="hero.eyebrow">191 everyday object classes · runs locally in your browser</p>
-    <h1 data-i18n-html="hero.title">Point at a photo.<br /><span class="grad">See everything inside it.</span></h1>
+    <p class="eyebrow" data-i18n="hero.eyebrow">191 classes · live tracking · everything stays on your device</p>
+    <h1 data-i18n-html="hero.title">Point at a scene.<br /><span class="grad">Watch what moves.</span></h1>
     <p class="lede" data-i18n="hero.lede">
-      Upload any picture and Vestra draws a box around every object it finds — people, cars, cups, laptops, dogs, chairs and more.
-      The 11 MB model runs on your own CPU through WebAssembly. Nothing is uploaded to a server.
+      Three modes, one local model: label a photo, track objects through your camera with persistent ids,
+      or scan a whole folder at once. Every pixel is processed in your browser — nothing is uploaded.
     </p>
     <div class="stats">
       <div class="stat"><strong>191</strong><span data-i18n="stats.classes">everyday classes</span></div>
-      <div class="stat"><strong>62 MB</strong><span data-i18n="stats.model">two models</span></div>
-      <div class="stat"><strong>~2 s</strong><span data-i18n="stats.speed">per image in the browser</span></div>
-      <div class="stat"><strong>0</strong><span data-i18n="stats.upload">images uploaded</span></div>
+      <div class="stat"><strong>3</strong><span data-i18n="stats.modes">image · live · batch</span></div>
+      <div class="stat"><strong>2</strong><span data-i18n="stats.models">detectors, 62 MB total</span></div>
+      <div class="stat"><strong>0</strong><span data-i18n="stats.upload">bytes leave your device</span></div>
     </div>
   </section>
 
-  <section id="demo" class="wrap demo">
-    <div class="panel input-panel">
-      <div class="panel-head">
-        <h2 data-i18n="demo.choose">Choose or drop a photo</h2>
-        <button id="mode-toggle" class="mode-toggle" type="button">Fast · COCO 80</button>
-        <span id="status" class="status" data-i18n="status.loading">Loading model…</span>
+  <section id="studio" class="wrap studio">
+    <div class="tabs" role="tablist" aria-label="Studio modes">
+      <button class="tab is-active" data-tab="image" role="tab" aria-selected="true" data-i18n="tab.image">Image</button>
+      <button class="tab" data-tab="live" role="tab" aria-selected="false" data-i18n="tab.live">Live camera</button>
+      <button class="tab" data-tab="batch" role="tab" aria-selected="false" data-i18n="tab.batch">Batch</button>
+      <span id="studio-status" class="tabs-note" data-i18n="status.loading">Loading model…</span>
+    </div>
+
+    <!-- IMAGE -->
+    <div id="pane-image" class="studio-grid" role="tabpanel">
+      <aside class="panel side">
+        <div class="panel-head"><h2 data-i18n="demo.choose">Choose or drop a photo</h2></div>
+        <label id="dropzone" class="dropzone" for="file">
+          <input id="file" type="file" accept="image/*" hidden />
+          <span class="drop-icon">⇪</span>
+          <span class="drop-title" data-i18n="drop.title">Click to choose an image, or drag it here</span>
+          <span class="drop-sub" data-i18n="drop.sub">JPG / PNG / WebP · resized to 480–640 px internally</span>
+        </label>
+
+        <div class="controls">
+          <label class="slider-label" for="conf">
+            <span data-i18n="controls.confidence">Confidence threshold</span>
+            <output id="conf-value">0.25</output>
+          </label>
+          <input id="conf" type="range" min="0.05" max="0.9" step="0.05" value="0.25" />
+        </div>
+
+        <p class="samples-title" data-i18n="samples.title">Or try a sample scene</p>
+        <div id="samples" class="samples"></div>
+      </aside>
+
+      <section class="panel main-panel">
+        <div class="panel-head">
+          <h2 data-i18n="result.title">Detected objects</h2>
+          <div class="head-tools">
+            <button id="mode-toggle" class="mode-toggle" type="button">Fast · COCO 80</button>
+            <span id="latency" class="latency">—</span>
+          </div>
+        </div>
+
+        <div id="stage" class="stage">
+          <canvas id="canvas" width="640" height="480"></canvas>
+          <div id="hud" class="hud"></div>
+          <p id="empty" class="stage-empty" data-i18n="result.empty">Upload a photo or pick a sample to start</p>
+        </div>
+
+        <p id="insight" class="insight"></p>
+
+        <div class="summary">
+          <span id="count" class="count">0</span>
+          <span data-i18n="result.found">objects found</span>
+          <span class="summary-actions">
+            <button id="export-json" class="chip" type="button" data-i18n="export.json">Export JSON</button>
+            <button id="export-csv" class="chip" type="button" data-i18n="export.csv">Export CSV</button>
+          </span>
+        </div>
+        <ul id="objects" class="objects" aria-live="polite"></ul>
+      </section>
+    </div>
+
+    <!-- LIVE -->
+    <div id="pane-live" class="studio-grid" role="tabpanel" hidden>
+      <aside class="panel side">
+        <div class="panel-head"><h2 data-i18n="live.source">Video source</h2></div>
+        <div class="live-actions">
+          <button id="live-camera" class="btn primary" type="button" data-i18n="live.camera">Start camera</button>
+          <button id="live-clip" class="btn" type="button" data-i18n="live.clip">Use demo clip</button>
+          <button id="live-stop" class="btn ghost" type="button" data-i18n="live.stop">Stop</button>
+        </div>
+        <p id="live-note" class="note" data-i18n="live.privacy">
+          Camera frames are read into a canvas on this device and never leave it. Tracking ids come from a
+          Kalman-filter motion model matched frame to frame.
+        </p>
+
+        <label class="field" for="live-size">
+          <span data-i18n="live.size">Detection resolution</span>
+          <select id="live-size">
+            <option value="320">320 px · fastest</option>
+            <option value="480" selected>480 px · balanced</option>
+            <option value="640">640 px · sharpest</option>
+          </select>
+        </label>
+
+        <label class="check"><input id="live-track" type="checkbox" checked /> <span data-i18n="live.tracking">Assign persistent ids</span></label>
+        <label class="check"><input id="live-trails" type="checkbox" checked /> <span data-i18n="live.trails">Draw motion trails</span></label>
+
+        <div class="metrics">
+          <div><span data-i18n="live.fps">Display</span><strong id="live-fps">—</strong></div>
+          <div><span data-i18n="live.rate">Detection</span><strong id="live-rate">—</strong></div>
+          <div><span data-i18n="live.tracks">Tracks</span><strong id="live-count">0</strong></div>
+        </div>
+      </aside>
+
+      <section class="panel main-panel">
+        <div class="panel-head">
+          <h2 data-i18n="live.title">Live tracking</h2>
+          <span id="live-status" class="latency" data-i18n="live.idle">Idle — start a source</span>
+        </div>
+        <div class="stage live-stage">
+          <video id="video" playsinline muted loop hidden></video>
+          <canvas id="live-canvas" width="960" height="540"></canvas>
+          <div id="live-hud" class="hud"></div>
+          <p id="live-empty" class="stage-empty" data-i18n="live.empty">No source yet — start your camera or load the demo clip</p>
+        </div>
+        <ul id="live-tracks" class="objects live-tracks" aria-live="polite"></ul>
+      </section>
+    </div>
+
+    <!-- BATCH -->
+    <div id="pane-batch" class="panel batch-panel" role="tabpanel" hidden>
+      <div class="batch-head">
+        <div>
+          <h2 data-i18n="batch.title">Batch scan</h2>
+          <p class="note" data-i18n="batch.note">Drop a folder of photos, run them through the same detector, then export one CSV for the whole set.</p>
+        </div>
+        <div class="batch-actions">
+          <button id="batch-run" class="btn primary" type="button" data-i18n="batch.run">Scan all</button>
+          <button id="batch-csv" class="chip" type="button" data-i18n="export.csv">Export CSV</button>
+          <button id="batch-json" class="chip" type="button" data-i18n="export.json">Export JSON</button>
+          <button id="batch-clear" class="chip" type="button" data-i18n="batch.clear">Clear</button>
+        </div>
       </div>
 
-      <label id="dropzone" class="dropzone" for="file">
-        <input id="file" type="file" accept="image/*" hidden />
+      <label id="batch-drop" class="dropzone compact" for="batch-files">
+        <input id="batch-files" type="file" accept="image/*" multiple hidden />
         <span class="drop-icon">⇪</span>
-        <span class="drop-title" data-i18n="drop.title">Click to choose an image, or drag it here</span>
-        <span class="drop-sub" data-i18n="drop.sub">JPG / PNG / WebP, any size — it is resized to 480 px internally</span>
+        <span class="drop-title" data-i18n="batch.drop">Drop several photos, or click to choose</span>
       </label>
 
-      <div class="controls">
-        <label class="slider-label" for="conf">
-          <span data-i18n="controls.confidence">Confidence threshold</span>
-          <output id="conf-value">0.25</output>
-        </label>
-        <input id="conf" type="range" min="0.05" max="0.9" step="0.05" value="0.25" />
+      <div id="batch-summary" class="batch-summary" hidden>
+        <div><span data-i18n="batch.images">images</span><strong id="batch-images">0</strong></div>
+        <div><span data-i18n="batch.objects">objects</span><strong id="batch-objects">0</strong></div>
+        <div><span data-i18n="batch.classes">classes</span><strong id="batch-classes">0</strong></div>
+        <div><span data-i18n="batch.time">total</span><strong id="batch-time">—</strong></div>
+        <div><span data-i18n="batch.avg">avg / image</span><strong id="batch-avg">—</strong></div>
       </div>
 
-      <p class="samples-title" data-i18n="samples.title">Or try a sample scene</p>
-      <div id="samples" class="samples"></div>
+      <div id="batch-grid" class="batch-grid"></div>
     </div>
 
-    <div class="panel result-panel">
-      <div class="panel-head">
-        <h2 data-i18n="result.title">Detected objects</h2>
-        <span id="latency" class="latency">—</span>
+    <div class="panel analytics" id="analytics">
+      <div class="analytics-head">
+        <h2 data-i18n="analytics.title">Run analytics</h2>
+        <span class="note" data-i18n="analytics.note">Measured on this device, for the last detection run.</span>
       </div>
-
-      <div id="stage" class="stage">
-        <canvas id="canvas" width="640" height="480"></canvas>
-        <p id="empty" class="stage-empty" data-i18n="result.empty">Upload a photo or pick a sample to start</p>
+      <div class="analytics-grid">
+        <div class="chart-card">
+          <h3 data-i18n="analytics.latency">Latency breakdown</h3>
+          <div id="chart-latency" class="stack-bars"></div>
+          <p id="chart-latency-note" class="chart-note">—</p>
+        </div>
+        <div class="chart-card">
+          <h3 data-i18n="analytics.classes">Objects by class</h3>
+          <div id="chart-classes" class="hbars"></div>
+        </div>
+        <div class="chart-card">
+          <h3 data-i18n="analytics.confidence">Confidence distribution</h3>
+          <div id="chart-confidence" class="histogram"></div>
+        </div>
       </div>
-
-      <div class="summary">
-        <span id="count" class="count">0</span>
-        <span data-i18n="result.found">objects found</span>
-      </div>
-      <ul id="objects" class="objects" aria-live="polite"></ul>
     </div>
   </section>
-
 
   <section id="history" class="wrap history">
     <div class="history-head">
@@ -103,32 +221,38 @@
     <div class="cards">
       <article class="card">
         <span class="step">01</span>
-        <h3 data-i18n="how.1.title">Letterbox in the browser</h3>
-        <p data-i18n="how.1.text">Your image is resized to 640×640 with preserved aspect ratio, then normalized — all on the client.</p>
+        <h3 data-i18n="how.1.title">Letterbox, on the client</h3>
+        <p data-i18n="how.1.text">Each frame is resized to a square with its aspect ratio preserved, padded and normalized in a canvas — no server round trip.</p>
       </article>
       <article class="card">
         <span class="step">02</span>
-        <h3 data-i18n="how.2.title">YOLO11n on WebAssembly</h3>
-        <p data-i18n="how.2.text">A COCO-trained detector runs through ONNX Runtime Web, about 1 s per image on a laptop CPU.</p>
+        <h3 data-i18n="how.2.title">Two detectors, one label set</h3>
+        <p data-i18n="how.2.text">A fast COCO model handles people and common objects; the 191-class open-vocabulary model covers everything else. Their boxes are fused with class-aware NMS.</p>
       </article>
       <article class="card">
         <span class="step">03</span>
-        <h3 data-i18n="how.3.title">Boxes, labels, scores</h3>
-        <p data-i18n="how.3.text">Predictions are decoded and filtered with class-aware NMS, then drawn with a confidence score for each object.</p>
+        <h3 data-i18n="how.3.title">Decode and non-maximum suppression</h3>
+        <p data-i18n="how.3.text">The raw (1, 84, 8400) tensor becomes boxes, scores and classes, filtered per class so a mug and a bowl can overlap.</p>
+      </article>
+      <article class="card">
+        <span class="step">04</span>
+        <h3 data-i18n="how.4.title">Kalman ids, not blinkers</h3>
+        <p data-i18n="how.4.text">In live mode a constant-velocity Kalman filter predicts where each object will be, Hungarian matching assigns it to a detection, and the id survives a few dropped frames.</p>
       </article>
     </div>
   </section>
 
   <footer class="footer wrap">
-    <p data-i18n="footer.note">Vestra · 80-class object detection · YOLO11n + ONNX Runtime Web</p>
+    <p data-i18n="footer.note">Vestra Studio · 191-class detection, live tracking, batch scan · YOLO11n + YOLO-World + ONNX Runtime Web</p>
     <p class="footer-links">
-      <a href="https://github.com/borealisalastor-byte/omnilens" target="_blank" rel="noopener" data-i18n="footer.source">Source</a>
-      <a href="https://github.com/borealisalastor-byte/omnilens/blob/main/README.md" target="_blank" rel="noopener" data-i18n="footer.readme">README</a>
+      <a href="https://github.com/borealisalastor-byte/ai-vision-lab" target="_blank" rel="noopener" data-i18n="footer.source">Source</a>
+      <a href="https://github.com/borealisalastor-byte/ai-vision-lab/blob/main/README.md" target="_blank" rel="noopener" data-i18n="footer.readme">README</a>
       <button id="lang-toggle" class="lang-toggle" type="button">中文</button>
     </p>
   </footer>
 </main>
 
+<script src="vcore.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.0/dist/ort.min.js"></script>
 <script src="app.js"></script>
 </body>
