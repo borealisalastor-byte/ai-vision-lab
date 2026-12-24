@@ -187,6 +187,33 @@ python scripts/dual_detect.py --select
 
 The result is written to `outputs/real-pilot/dual.json`.
 
+### Small Recovery (optional)
+
+Use this mode when missing small objects is costly. It keeps the YOLO11x detections and adds corroborated boxes covering at most 1% of the image. Extra passes increase latency and memory use. Added scores are capped at 0.369 for ranking.
+
+Install the dependencies and download both YOLO11x and YOLO11m as described above, then run
+
+```bash
+python scripts/fetch_model.py
+python scripts/small_recovery.py samples/bus.jpg
+```
+
+| YOLO11x → recovery (IoU ≥ 50%) | Precision | Recall | F1 |
+| --- | ---: | ---: | ---: |
+| COCO128 test | 93.22% → 93.50% | 74.83% → 78.23% | 83.02% → 85.19% |
+| COCO128 fit | 90.00% → 87.96% | 64.54% → 66.93% | 75.17% → 76.02% |
+| Penn-Fudan (people) | 67.18% → 67.18% | 98.88% → 98.88% | 80.00% → 80.00% |
+
+The test split was reused. Only 54.55% of added boxes matched annotations on the fit split. The Penn-Fudan sample had no annotated pedestrians within the 1% area limit. Both metrics may not improve on new data. Browser and existing CLI defaults are unchanged.
+
+After the COCO128 evaluation above, reproduce the comparisons below. The last command also requires extracted [Penn-Fudan](https://www.cis.upenn.edu/~jshi/ped_html/PennFudanPed.zip) data and reuses per-image caches.
+
+```bash
+python scripts/cache_views.py /path/to/coco128
+python scripts/small_recovery.py
+python scripts/check_recovery.py --collect /path/to/coco128 /path/to/PennFudanPed
+```
+
 ### Reducing missed detections (optional)
 
 The optional Python mode writes annotated JPEGs and box JSON to `outputs/recall/`; the browser stays unchanged.
