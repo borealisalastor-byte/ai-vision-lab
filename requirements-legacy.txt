@@ -1,0 +1,4 @@
+# Optional legacy Fashion-MNIST classifier modules under src/.
+-r requirements.txt
+tensorflow>=2.16,<2.23
+scikit-learn>=1.4

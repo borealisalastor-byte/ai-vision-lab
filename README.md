@@ -16,16 +16,16 @@ in the browser — no frame ever leaves the device.
 
 > This repository started life as a Fashion-MNIST clothing classifier. Those modules are still in
 > `src/` for reference; the project now leads with 191-class detection, multi-object tracking and the
-> Studio front-end in `docs/`.
+> Studio front-end in `docs/`. The classifier's dependencies are kept in `requirements-legacy.txt`.
 
 ---
 
 ## High-accuracy photo detection (optional)
 
-This Python command returns original-image boxes, Vestra class IDs and scores for classes shared with COCO. It runs pretrained YOLO11x at 640 px square with a 37% score cutoff. Expect more compute per photo. Browser and CLI defaults stay unchanged. After installing project dependencies, run from the repository root.
+This Python command returns original-image boxes, Vestra class IDs and scores for classes shared with COCO. It runs pretrained YOLO11x at 640 px square with a 37% score cutoff. Expect more compute per photo. Browser and CLI defaults stay unchanged. Install the optional dependencies, then run from the repository root.
 
 ```bash
-python -m pip install torch==2.6.0 torchvision==0.21.0 ultralytics==8.3.100 onnxruntime requests
+python -m pip install -r requirements-highacc.txt
 mkdir -p models
 curl -fL https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11x.pt -o models/yolo11x.pt
 python scripts/dual_detect.py samples/bus.jpg
@@ -51,7 +51,7 @@ Run the optional Python mode from the repository root with both model files inst
 It writes annotated JPEGs and box JSON to `outputs/recall/`. The browser stays unchanged.
 
 ```bash
-python -m pip install numpy Pillow onnxruntime requests
+python -m pip install -r requirements.txt
 python scripts/fetch_model.py
 python scripts/recall.py samples/bus.jpg
 ```
@@ -131,6 +131,10 @@ python scripts/make_demo_clip.py         # builds samples/demo_pan.mp4 (syntheti
 python scripts/track_video.py            # tracked.mp4 + tracking.json + contact sheet
 python scripts/benchmark.py              # latency.csv/json + latency_breakdown.png
 ```
+
+`requirements.txt` covers detection, tracking and the CLI scripts. The optional Fashion-MNIST
+classifier needs `requirements-legacy.txt`, and the high-accuracy YOLO11m/x workflow needs
+`requirements-highacc.txt`.
 
 Browser Studio:
 

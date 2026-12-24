@@ -14,16 +14,17 @@
 **在线演示：** https://borealisalastor-byte.github.io/ai-vision-lab/
 
 > 这个仓库最早是一个 Fashion-MNIST 服饰分类器。那些模块仍保留在 `src/` 里作参考，
-> 现在项目的主体是 191 类检测、多目标跟踪与 `docs/` 里的 Studio 前端。
+> 现在项目的主体是 191 类检测、多目标跟踪与 `docs/` 里的 Studio 前端。分类器依赖保存在
+> `requirements-legacy.txt`。
 
 ---
 
 ## 高精度照片检测（可选）
 
-此 Python 命令仅检测 COCO 和 Vestra 共有的类别，输出原图坐标、Vestra 类别编号和置信分数。它使用预训练 YOLO11x，输入为 640 像素方图，分数阈值为 37%。计算开销更高，浏览器版和现有默认模式不变。安装项目依赖后，在仓库根目录运行以下命令。
+此 Python 命令仅检测 COCO 和 Vestra 共有的类别，输出原图坐标、Vestra 类别编号和置信分数。它使用预训练 YOLO11x，输入为 640 像素方图，分数阈值为 37%。计算开销更高，浏览器版和现有默认模式不变。安装可选依赖后，在仓库根目录运行以下命令。
 
 ```bash
-python -m pip install torch==2.6.0 torchvision==0.21.0 ultralytics==8.3.100 onnxruntime requests
+python -m pip install -r requirements-highacc.txt
 mkdir -p models
 curl -fL https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11x.pt -o models/yolo11x.pt
 python scripts/dual_detect.py samples/bus.jpg
@@ -49,7 +50,7 @@ python scripts/dual_detect.py --select
 `outputs/recall/`，浏览器版保持原样。
 
 ```bash
-python -m pip install numpy Pillow onnxruntime requests
+python -m pip install -r requirements.txt
 python scripts/fetch_model.py
 python scripts/recall.py samples/bus.jpg
 ```
@@ -123,6 +124,9 @@ python scripts/make_demo_clip.py         # 生成 samples/demo_pan.mp4（合成�
 python scripts/track_video.py            # 生成 tracked.mp4、tracking.json 与拼图
 python scripts/benchmark.py              # 生成 latency.csv/json 与 latency_breakdown.png
 ```
+
+`requirements.txt` 覆盖检测、跟踪与命令行脚本；可选的 Fashion-MNIST 分类器使用
+`requirements-legacy.txt`，高精度 YOLO11m/x 流程使用 `requirements-highacc.txt`。
 
 浏览器演示：
 
