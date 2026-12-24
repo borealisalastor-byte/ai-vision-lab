@@ -20,6 +20,31 @@ in the browser — no frame ever leaves the device.
 
 ---
 
+## High-accuracy photo detection (optional)
+
+This Python command returns original-image boxes, Vestra class IDs and scores for classes shared with COCO. It runs pretrained YOLO11x at 640 px square with a 37% score cutoff. Expect more compute per photo. Browser and CLI defaults stay unchanged. After installing project dependencies, run from the repository root.
+
+```bash
+python -m pip install torch==2.6.0 torchvision==0.21.0 ultralytics==8.3.100 onnxruntime requests
+mkdir -p models
+curl -fL https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11x.pt -o models/yolo11x.pt
+python scripts/dual_detect.py samples/bus.jpg
+```
+
+| COCO128 | Precision | Recall | Miss rate | F1 |
+| --- | ---: | ---: | ---: | ---: |
+| Development | 88.35% | 55.15% | 44.85% | 67.91% |
+| Test | 93.22% | 74.83% | 25.17% | 83.02% |
+
+We compared YOLO11m, YOLO11x and their fusion on development images, maximizing F1 among configurations with at least 88.30% precision. Matching is one-to-one within class at 50% IoU. The reused test split may overlap pretraining, so validate on independent images. Run real_precision.py as described below first, then reproduce the selection in `outputs/real-pilot/dual.json`.
+
+```bash
+curl -fL https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11m.pt -o models/yolo11m.pt
+python scripts/dual_detect.py /path/to/coco128 --collect m
+python scripts/dual_detect.py /path/to/coco128 --collect x
+python scripts/dual_detect.py --select
+```
+
 ## Reducing missed detections on photos
 
 Run the optional Python mode from the repository root with both model files installed.
