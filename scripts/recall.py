@@ -1,5 +1,4 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# SPDX-License-Identifier: AGPL-3.0-or-later
 """Optional multi-view detection and COCO128 pilot. Run from repository root."""
 import argparse
 import json
@@ -43,32 +42,49 @@ def combine(raw, mirror, low=.225, high=.45):
     return sorted(accepted, key=lambda d: -d['score'])
 
 
-def consensus(raw, mirror, large):
-    """Require corroboration below .50, keeping one box per class and location."""
+def consensus(raw, mirror, large, extra=None, *, low=.225, overlap=.50):
+    """Count distinct supporting views, never duplicate boxes within a view."""
     mapped = set(COCO_TO_VESTRA.values())
     groups = [[d for d in raw if d['class_id'] in mapped], mirror, large]
-    proposals = [(d, i) for i, group in enumerate(groups) for d in group if d['score'] >= .225]
+    if extra is not None:
+        groups.append(extra)
+    proposals = [(d, i) for i, group in enumerate(groups) for d in group if d['score'] >= low]
     accepted = [d for d in raw if d['class_id'] not in mapped and d['score'] >= .25]
-    for d, source in sorted(proposals, key=lambda pair: -pair[0]['score']):
+    for d, _ in sorted(proposals, key=lambda pair: -pair[0]['score']):
         def matches(other):
-            return d['class_id'] == other['class_id'] and iou(d['box'], other['box']) >= .5
+            return d['class_id'] == other['class_id'] and iou(d['box'], other['box']) >= overlap
 
         if any(matches(other) for other in accepted):
             continue
-        if d['score'] >= .50 or any(
-                j != source and matches(other) for other, j in proposals):
+        support = {j for other, j in proposals if matches(other)}
+        high, votes = (.50, 2) if extra is None else (.45, 3)
+        if d['score'] >= high or len(support) >= votes:
             accepted.append(d)
     return sorted(accepted, key=lambda d: -d['score'])
 
 
+# Each profile specifies the proposal threshold and spatial agreement.
+PROFILES = {'consensus': (.225, .50), 'recall_first': (.20, .45),
+            'verified': (.20, .45), 'extended': (.15, .45)}
+
+
+def fuse(raw, views, mode):
+    low, overlap = PROFILES[mode]
+    if mode in ('verified', 'extended'):
+        if len(views) != 3:
+            raise ValueError('missing high-resolution mirror')
+        return consensus(raw, *views, low=low, overlap=overlap)
+    return consensus(raw, *views[:2], low=low, overlap=overlap)
+
+
 def compare(rows, views, low=.225, high=.45):
     metrics = {}
-    for mode in ('default', 'strict', 'two_view', 'consensus'):
+    for mode in ('default', 'strict', 'two_view', 'consensus', 'recall_first', 'verified', 'extended'):
         scenes = []
         for row in rows:
             raw = row['detections']
-            if mode == 'consensus':
-                dets = consensus(raw, *views[row['image_id']])
+            if mode in PROFILES:
+                dets = fuse(raw, views[row['image_id']], mode)
             elif mode == 'two_view':
                 dets = combine(raw, views[row['image_id']][0], low, high)
             else:
@@ -76,7 +92,15 @@ def compare(rows, views, low=.225, high=.45):
                 dets = [d for d in raw if d['score'] >= cut]
             scenes.append(Scene.from_dict(dict(row, detections=dets)))
         scores = [[d.score for d in s.detections] for s in scenes]
-        metrics[mode] = detection_metrics(scenes, scores, score_threshold=0)
+        m = detection_metrics(scenes, scores, score_threshold=0)
+        recall = m['recall_at_threshold']
+        f1 = 2 * m['matched'] / (m['selected'] + m['ground_truth'])
+        metrics[mode] = {
+            'precision': f"{m['precision_at_threshold']:.2%}",
+            'recall': f"{recall:.2%}",
+            'miss_rate': f"{1 - recall:.2%}",
+            'f1': f"{f1:.2%}",
+        }
     return metrics
 
 
@@ -86,6 +110,8 @@ def main():
     parser.add_argument('--pilot', type=Path, help='COCO128 root after running real_precision.py')
     parser.add_argument('--cache', type=Path, default=Path('outputs/real-pilot'))
     parser.add_argument('--out', type=Path, default=Path('outputs/recall'))
+    parser.add_argument('--profile', choices=PROFILES, default='consensus',
+                        help='photo profile, ignored by the all-profile pilot')
     args = parser.parse_args()
     if not args.images and not args.pilot:
         parser.error('provide images or --pilot')
@@ -105,7 +131,8 @@ def main():
                 if Path(key).name != key:
                     raise ValueError('expected an image filename')
                 with Image.open(args.pilot/'images/train2017'/key) as image:
-                    views[key] = (auxiliary(model.coco, image, True), auxiliary(large, image))
+                    views[key] = (auxiliary(model.coco, image, True), auxiliary(large, image),
+                                  auxiliary(large, image, True))
             results[part] = compare([lookup[k] for k in split[part]], views)
         write_json(args.out/'comparison.json', results)
         print(json.dumps(results, indent=2))
@@ -114,7 +141,10 @@ def main():
             boxes, _ = model.detect(image, .15, .45)
             raw = [dict(box=d.box, class_id=d.class_id, score=d.score) for d in boxes
                    if d.box[2] > d.box[0] and d.box[3] > d.box[1]]
-            result = consensus(raw, auxiliary(model.coco, image, True), auxiliary(large, image))
+            views = [auxiliary(model.coco, image, True), auxiliary(large, image)]
+            if args.profile in ('verified', 'extended'):
+                views.append(auxiliary(large, image, True))
+            result = fuse(raw, views, args.profile)
             write_json(args.out/f'{path.stem}.json', result)
             draw_detections(image, [Detection(**d) for d in result], bilingual=False).save(
                 args.out/f'{path.stem}.jpg', quality=92)

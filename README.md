@@ -20,6 +20,31 @@ in the browser — no frame ever leaves the device.
 
 ---
 
+## High-accuracy photo detection (optional)
+
+This Python command returns original-image boxes, Vestra class IDs and scores for classes shared with COCO. It runs pretrained YOLO11x at 640 px square with a 37% score cutoff. Expect more compute per photo. Browser and CLI defaults stay unchanged. After installing project dependencies, run from the repository root.
+
+```bash
+python -m pip install torch==2.6.0 torchvision==0.21.0 ultralytics==8.3.100 onnxruntime requests
+mkdir -p models
+curl -fL https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11x.pt -o models/yolo11x.pt
+python scripts/dual_detect.py samples/bus.jpg
+```
+
+| COCO128 | Precision | Recall | Miss rate | F1 |
+| --- | ---: | ---: | ---: | ---: |
+| Development | 88.35% | 55.15% | 44.85% | 67.91% |
+| Test | 93.22% | 74.83% | 25.17% | 83.02% |
+
+We compared YOLO11m, YOLO11x and their fusion on development images, maximizing F1 among configurations with at least 88.30% precision. Matching is one-to-one within class at 50% IoU. The reused test split may overlap pretraining, so validate on independent images. Run real_precision.py as described below first, then reproduce the selection in `outputs/real-pilot/dual.json`.
+
+```bash
+curl -fL https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11m.pt -o models/yolo11m.pt
+python scripts/dual_detect.py /path/to/coco128 --collect m
+python scripts/dual_detect.py /path/to/coco128 --collect x
+python scripts/dual_detect.py --select
+```
+
 ## Reducing missed detections on photos
 
 Run the optional Python mode from the repository root with both model files installed.
@@ -31,27 +56,34 @@ python scripts/fetch_model.py
 python scripts/recall.py samples/bus.jpg
 ```
 
-For the 32 mapped classes, combine the hybrid pass with two extra COCO passes
-(mirrored 640 px and original 960 px). Accept scores ≥0.50 directly. Scores
-from 0.225 to below 0.50 require a same-class match in another view at IoU ≥0.50.
-Keep the strongest surviving box per overlap. Other classes use the original
-view at 0.25. The extra passes cost time and memory.
+Keep `consensus` for the previous precision balance. To minimize misses, run
+`python scripts/recall.py --profile extended samples/bus.jpg`. On this pilot,
+the miss rate fell **12.50% relative** to consensus at a cost of **4.04 percentage
+points of precision**. Use `recall_first` to avoid an extra inference pass.
 
-| COCO128 pilot | Precision | Recall | Correct | False alarms | Missed |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Original 0.25 | 86.96% | 54.42% | 80 | 12 | 67 |
-| Strict 0.40 | 95.89% | 47.62% | 70 | 3 | 77 |
-| Original + mirror | 90.70% | 53.06% | 78 | 8 | 69 |
-| Three views | 88.30% | 56.46% | 83 | 11 | 64 |
+| COCO128 | Precision | Recall | Miss rate | F1 |
+| --- | ---: | ---: | ---: | ---: |
+| Original | 86.96% | 54.42% | 45.58% | 66.95% |
+| Strict | 95.89% | 47.62% | 52.38% | 63.64% |
+| Original + mirror | 90.70% | 53.06% | 46.94% | 66.95% |
+| `consensus` | 88.30% | 56.46% | 43.54% | 68.88% |
+| `recall_first` | 86.14% | 59.18% | 40.82% | 70.16% |
+| `verified` | 86.00% | 58.50% | 41.50% | 69.64% |
+| `extended` | 84.26% | 61.90% | 38.10% | 71.37% |
 
-The three-view mode recovered three more objects overall than 0.25 with one fewer
-false alarm. Strict mode still produces fewer false alarms. Scores use same-class
-IoU ≥0.50 on 147 objects in 32 test photos, restricted to mapped classes. The
-64/32/32 split separates fitting, development and testing. We chose thresholds on
-development images and reused the prior pilot test split for these exploratory
-comparisons. COCO train2017 may overlap detector training. Confirm on fresh data
-before generalizing. The earlier MRF experiment showed no clear AP gain, so this
-mode uses raw scores.
+Original and strict use 25% and 40% cutoffs. Consensus combines the original,
+mirror and high-resolution original. It accepts scores of at least 50% directly.
+Otherwise it requires two views with same-class scores of at least 22.5% and
+IoU of at least 50%. `recall_first` lowers those limits to 20% and 45%.
+`verified` and `extended` add a high-resolution mirror. Below a 45% score,
+they require three supporting views at 45% IoU with score floors of 20% and
+15%, respectively. Unmapped classes retain the original 25% cutoff.
+
+We match mapped classes one-to-one at 50% IoU or higher. Miss rate equals
+100% minus recall. We selected settings on development images and reused the
+pilot test split for exploration. COCO train2017 may overlap detector training.
+Validate on independent images before generalizing. We use raw scores because
+the earlier MRF experiment showed no clear AP gain.
 
 Unpack [COCO128](https://github.com/ultralytics/assets/releases/download/v0.0.0/coco128.zip)
 and run both commands in order to regenerate `outputs/recall/comparison.json`.

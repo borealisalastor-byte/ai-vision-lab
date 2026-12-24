@@ -18,6 +18,31 @@
 
 ---
 
+## 高精度照片检测（可选）
+
+此 Python 命令仅检测 COCO 和 Vestra 共有的类别，输出原图坐标、Vestra 类别编号和置信分数。它使用预训练 YOLO11x，输入为 640 像素方图，分数阈值为 37%。计算开销更高，浏览器版和现有默认模式不变。安装项目依赖后，在仓库根目录运行以下命令。
+
+```bash
+python -m pip install torch==2.6.0 torchvision==0.21.0 ultralytics==8.3.100 onnxruntime requests
+mkdir -p models
+curl -fL https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11x.pt -o models/yolo11x.pt
+python scripts/dual_detect.py samples/bus.jpg
+```
+
+| COCO128 | 精确率 | 召回率 | 漏检率 | F1 |
+| --- | ---: | ---: | ---: | ---: |
+| 开发集 | 88.35% | 55.15% | 44.85% | 67.91% |
+| 测试集 | 93.22% | 74.83% | 25.17% | 83.02% |
+
+在开发集比较 YOLO11m、YOLO11x 和两者融合，在精确率至少 88.30% 的配置中按 F1 选优。按同类且交并比至少 50% 一对一匹配。测试集已重复使用，可能与预训练数据重叠，不能保证在新照片上取得相同结果。先按下节运行 real_precision.py，再执行以下命令复现，结果保存在 `outputs/real-pilot/dual.json`.
+
+```bash
+curl -fL https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11m.pt -o models/yolo11m.pt
+python scripts/dual_detect.py /path/to/coco128 --collect m
+python scripts/dual_detect.py /path/to/coco128 --collect x
+python scripts/dual_detect.py --select
+```
+
 ## 减少照片漏检
 
 在仓库根目录运行以下命令。这个可选 Python 模式把标注图和检测框 JSON 保存到
@@ -29,23 +54,29 @@ python scripts/fetch_model.py
 python scripts/recall.py samples/bus.jpg
 ```
 
-对能与 COCO 对应的 32 类物体，除了原来的混合检测，再用 COCO 模型检测水平翻转图（640 像素）
-和更高分辨率的原图（960 像素）。分数达到 0.50 的框直接保留，达到 0.225 但低于 0.50 的框
-需在另一路找到同类框，且交并比至少为 0.50。同类重叠框优先保留高分框。
-其余类别沿用原图 0.25 阈值。额外两次推理会增加耗时和内存占用。
+默认保留 `consensus`。优先减少漏检时，运行 `python scripts/recall.py --profile extended samples/bus.jpg`。
+与默认模式相比，测试集漏检率相对下降 **12.50%**，精确率下降 **4.04 个百分点**。
+如果推理时间有限，`recall_first` 可沿用原来的推理次数。
 
-| COCO128 小规模实验 | 精确率 | 召回率 | 正确 | 误报 | 漏检 |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| 原始 0.25 | 86.96% | 54.42% | 80 | 12 | 67 |
-| 严格 0.40 | 95.89% | 47.62% | 70 | 3 | 77 |
-| 原图与翻转图 | 90.70% | 53.06% | 78 | 8 | 69 |
-| 三路检测 | 88.30% | 56.46% | 83 | 11 | 64 |
+| COCO128 | 精确率 | 召回率 | 漏检率 | F1 |
+| --- | ---: | ---: | ---: | ---: |
+| 原始 | 86.96% | 54.42% | 45.58% | 66.95% |
+| 严格 | 95.89% | 47.62% | 52.38% | 63.64% |
+| 原图与翻转图 | 90.70% | 53.06% | 46.94% | 66.95% |
+| `consensus` | 88.30% | 56.46% | 43.54% | 68.88% |
+| `recall_first` | 86.14% | 59.18% | 40.82% | 70.16% |
+| `verified` | 86.00% | 58.50% | 41.50% | 69.64% |
+| `extended` | 84.26% | 61.90% | 38.10% | 71.37% |
 
-三路检测比原始设置净多检出 3 个目标，少 1 次误报。严格模式的误报最少。
-实验按 64/32/32 张划分拟合、开发和测试集，在开发集选择阈值。沿用上次实验的 32 张测试照片，
-共 147 个标注目标，仅评估对应类别，按同类且交并比至少 0.50 计为匹配。
-这些照片来自 COCO train2017，可能与检测器训练数据重叠。结果仅供探索，仍需在全新照片上复核。
-此前 MRF 对平均精度没有明确增益，本模式使用原始分数。
+原始和严格模式的分数阈值分别为 25% 和 40%。默认模式结合原图、翻转图和高分辨率原图，
+分数达到 50% 可直接保留，否则需至少两个视角的同类框分数达到 22.5%，交并比达到 50%。
+`recall_first` 把后两个阈值降到 20% 和 45%。
+`verified` 和 `extended` 增加高分辨率翻转图，耗时更长。分数低于 45% 时需至少三个视角支持，
+交并比至少为 45%，各视角分数下限分别为 20% 和 15%。未映射类别仍使用原图的 25% 阈值。
+
+仅评估 COCO 映射类别。按同类、交并比至少 50% 一对一匹配，漏检率等于 100% 减召回率。
+在开发集上选参数，复用原测试集做探索性比较。COCO train2017 可能与模型训练数据重叠，
+结果仍需在独立照片上验证。此前 MRF 未显示明确的平均精度增益，这里使用原始分数。
 
 解压 [COCO128](https://github.com/ultralytics/assets/releases/download/v0.0.0/coco128.zip)
 后依次运行以下命令，即可生成 `outputs/recall/comparison.json`。
