@@ -18,10 +18,10 @@
 </p>
 
 <p align="center">
-  <img src="outputs/detection/workspace_en.jpg" alt="Vestra Studio 在工作区照片中检测到人、笔记本电脑、衬衫、钱包、手机和手表" width="860">
+  <img src="outputs/tracking/tracking_demo.webp" alt="跟踪演示动画：Person、Bus、Jacket、Coat 与 Jeans 在街景中保持持久编号" width="640">
 </p>
 
-<p align="center"><sub>YOLO-World + YOLO11n 混合检测，置信度 0.25——每一帧都在设备本地处理。</sub></p>
+<p align="center"><sub>带持久编号的跟踪演示——合成平移片段的四秒循环，由 Python 流程在本地渲染。</sub></p>
 
 ---
 
@@ -88,13 +88,12 @@ python tests/test_tracker.py               # 10 个跟踪器测试，不需要�
 
 ## 效果展示
 
-上方的办公区场景和下方的桌面场景都由混合检测器在置信度 0.25 下生成。[跟踪拼图](#跟踪) 展示了编号如何在巴士序列中保持稳定。
+这些静帧由混合检测器在置信度 0.25 下生成。[跟踪拼图](#跟踪) 展示了编号如何在巴士序列中保持稳定。
 
-<p align="center">
-  <img src="outputs/detection/desk_en.jpg" alt="桌面场景中检测到背包、杯子、马克杯、平板、手机和笔记本" width="720">
-</p>
-
-<p align="center"><sub>桌面场景——置信度 0.25 下的混合检测。</sub></p>
+| 办公区 | 桌面 |
+| :---: | :---: |
+| ![办公区检测](outputs/detection/workspace_en.jpg) | ![桌面检测](outputs/detection/desk_en.jpg) |
+| *置信度 0.25 下的混合检测* | *置信度 0.25 下的混合检测* |
 
 ![融合对比](outputs/detection/fusion_comparison.png)
 
@@ -134,7 +133,7 @@ demo_pan.mp4  120 frames @ 24 fps  stride 1
   #9   Person     frames 108  span  13-119 score 0.57
 ```
 
-`tracking.json` 记录每条轨迹的类别、帧区间、命中次数与分数，`tracking_strip.png` 就是上面的四帧拼图。
+`tracking.json` 记录每条轨迹的类别、帧区间、命中次数与分数，`tracking_strip.png` 就是上面的四帧拼图。顶部的循环动画是 `tracked.mp4` 的四秒截取，保存为 `tracking_demo.webp`。
 
 浏览器侧在 [`docs/vcore.js`](docs/vcore.js) 里用了同一思路的轻量版：带速度预测的按类别 IoU 匹配，外加按编号的显示平滑，让边框在检测间隔里平滑移动，而不是按 1–3 Hz 一跳一跳。
 

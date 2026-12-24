@@ -18,10 +18,10 @@
 </p>
 
 <p align="center">
-  <img src="outputs/detection/workspace_en.jpg" alt="Vestra Studio detecting a person, laptop, shirt, wallet, smartphone and watch in a workspace photo" width="860">
+  <img src="outputs/tracking/tracking_demo.webp" alt="Animated tracking demo: Person, Bus, Jacket, Coat and Jeans boxes keep persistent IDs across a street scene" width="640">
 </p>
 
-<p align="center"><sub>Hybrid YOLO-World + YOLO11n detection at confidence 0.25 — every frame is processed on-device.</sub></p>
+<p align="center"><sub>Persistent tracking IDs in motion — a four-second loop from the synthetic pan clip, rendered locally by the Python pipeline.</sub></p>
 
 ---
 
@@ -88,13 +88,12 @@ The Python dependencies are split by use case:
 
 ## Showcase
 
-The workspace scene above and the desk scene below are produced by the hybrid detector at confidence 0.25. The [tracking contact sheet](#tracking) shows how IDs persist through the bus sequence.
+These still frames are produced by the hybrid detector at confidence 0.25. The [tracking contact sheet](#tracking) shows how IDs persist through the bus sequence.
 
-<p align="center">
-  <img src="outputs/detection/desk_en.jpg" alt="Desk scene with a backpack, cup, mug, tablet, phone and notebook detected" width="720">
-</p>
-
-<p align="center"><sub>Desk scene — hybrid detection at confidence 0.25.</sub></p>
+| Workspace | Desk |
+| :---: | :---: |
+| ![Workspace detection](outputs/detection/workspace_en.jpg) | ![Desk detection](outputs/detection/desk_en.jpg) |
+| *Hybrid detection at confidence 0.25* | *Hybrid detection at confidence 0.25* |
 
 ![Fusion comparison](outputs/detection/fusion_comparison.png)
 
@@ -134,7 +133,7 @@ demo_pan.mp4  120 frames @ 24 fps  stride 1
   #9   Person     frames 108  span  13-119 score 0.57
 ```
 
-`tracking.json` records every track with its class, frame span, hit count and score, and `tracking_strip.png` is the four-frame contact sheet above.
+`tracking.json` records every track with its class, frame span, hit count and score, and `tracking_strip.png` is the four-frame contact sheet above. The animated loop at the top is a four-second excerpt of `tracked.mp4`, saved as `tracking_demo.webp`.
 
 The browser uses a lighter version of the same idea in [`docs/vcore.js`](docs/vcore.js): class-aware IoU matching with velocity prediction, plus a per-ID display smoother so boxes glide between detections instead of jumping at 1–3 Hz.
 
