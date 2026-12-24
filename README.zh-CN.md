@@ -187,6 +187,33 @@ python scripts/dual_detect.py --select
 
 结果写入 `outputs/real-pilot/dual.json`。
 
+### Small Recovery 小目标补检（可选）
+
+在需要优先降低漏检率时使用。保留 YOLO11x 原有结果，仅补充面积不超过图像 1% 且得到多路检测支持的框。额外推理增加耗时和内存占用。新增框的分数上限为 0.369，仅用于排序。
+
+先按上节安装依赖并下载 YOLO11x 和 YOLO11m 权重，然后运行
+
+```bash
+python scripts/fetch_model.py
+python scripts/small_recovery.py samples/bus.jpg
+```
+
+| YOLO11x → 补检（IoU ≥ 50%） | 精确率 | 召回率 | F1 |
+| --- | ---: | ---: | ---: |
+| COCO128 test | 93.22% → 93.50% | 74.83% → 78.23% | 83.02% → 85.19% |
+| COCO128 fit | 90.00% → 87.96% | 64.54% → 66.93% | 75.17% → 76.02% |
+| Penn-Fudan (行人) | 67.18% → 67.18% | 98.88% → 98.88% | 80.00% → 80.00% |
+
+测试集已重复使用。fit 分组新增框的匹配率仅为 54.55%。Penn-Fudan 抽样中没有标注面积占比不超过 1% 的行人。结果不代表新场景下两项指标都能提升。浏览器和原命令的默认行为不变。
+
+完成上节 COCO128 评估后，用以下命令复算结果。最后一行还需解压 [Penn-Fudan](https://www.cis.upenn.edu/~jshi/ped_html/PennFudanPed.zip)，并会复用本地逐图缓存。
+
+```bash
+python scripts/cache_views.py /path/to/coco128
+python scripts/small_recovery.py
+python scripts/check_recovery.py --collect /path/to/coco128 /path/to/PennFudanPed
+```
+
 ### 减少照片漏检（可选）
 
 这个可选 Python 模式把标注图和检测框 JSON 保存到 `outputs/recall/`，浏览器版保持原样。
