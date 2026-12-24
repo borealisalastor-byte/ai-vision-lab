@@ -20,6 +20,47 @@ in the browser — no frame ever leaves the device.
 
 ---
 
+## Reducing missed detections on photos
+
+Run the optional Python mode from the repository root with both model files installed.
+It writes annotated JPEGs and box JSON to `outputs/recall/`. The browser stays unchanged.
+
+```bash
+python -m pip install numpy Pillow onnxruntime requests
+python scripts/fetch_model.py
+python scripts/recall.py samples/bus.jpg
+```
+
+For the 32 mapped classes, combine the hybrid pass with two extra COCO passes
+(mirrored 640 px and original 960 px). Accept scores ≥0.50 directly. Scores
+from 0.225 to below 0.50 require a same-class match in another view at IoU ≥0.50.
+Keep the strongest surviving box per overlap. Other classes use the original
+view at 0.25. The extra passes cost time and memory.
+
+| COCO128 pilot | Precision | Recall | Correct | False alarms | Missed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original 0.25 | 86.96% | 54.42% | 80 | 12 | 67 |
+| Strict 0.40 | 95.89% | 47.62% | 70 | 3 | 77 |
+| Original + mirror | 90.70% | 53.06% | 78 | 8 | 69 |
+| Three views | 88.30% | 56.46% | 83 | 11 | 64 |
+
+The three-view mode recovered three more objects overall than 0.25 with one fewer
+false alarm. Strict mode still produces fewer false alarms. Scores use same-class
+IoU ≥0.50 on 147 objects in 32 test photos, restricted to mapped classes. The
+64/32/32 split separates fitting, development and testing. We chose thresholds on
+development images and reused the prior pilot test split for these exploratory
+comparisons. COCO train2017 may overlap detector training. Confirm on fresh data
+before generalizing. The earlier MRF experiment showed no clear AP gain, so this
+mode uses raw scores.
+
+Unpack [COCO128](https://github.com/ultralytics/assets/releases/download/v0.0.0/coco128.zip)
+and run both commands in order to regenerate `outputs/recall/comparison.json`.
+
+```bash
+python scripts/real_precision.py /path/to/coco128
+python scripts/recall.py --pilot /path/to/coco128
+```
+
 ## What changed in v3
 
 | Before (v2) | Now (v3 Studio) |
