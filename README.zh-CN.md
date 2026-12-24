@@ -18,6 +18,31 @@
 
 ---
 
+## 高精度照片检测（可选）
+
+此 Python 命令仅检测 COCO 和 Vestra 共有的类别，输出原图坐标、Vestra 类别编号和置信分数。它使用预训练 YOLO11x，输入为 640 像素方图，分数阈值为 37%。计算开销更高，浏览器版和现有默认模式不变。安装项目依赖后，在仓库根目录运行以下命令。
+
+```bash
+python -m pip install torch==2.6.0 torchvision==0.21.0 ultralytics==8.3.100 onnxruntime requests
+mkdir -p models
+curl -fL https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11x.pt -o models/yolo11x.pt
+python scripts/dual_detect.py samples/bus.jpg
+```
+
+| COCO128 | 精确率 | 召回率 | 漏检率 | F1 |
+| --- | ---: | ---: | ---: | ---: |
+| 开发集 | 88.35% | 55.15% | 44.85% | 67.91% |
+| 测试集 | 93.22% | 74.83% | 25.17% | 83.02% |
+
+在开发集比较 YOLO11m、YOLO11x 和两者融合，在精确率至少 88.30% 的配置中按 F1 选优。按同类且交并比至少 50% 一对一匹配。测试集已重复使用，可能与预训练数据重叠，不能保证在新照片上取得相同结果。先按下节运行 real_precision.py，再执行以下命令复现，结果保存在 `outputs/real-pilot/dual.json`.
+
+```bash
+curl -fL https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11m.pt -o models/yolo11m.pt
+python scripts/dual_detect.py /path/to/coco128 --collect m
+python scripts/dual_detect.py /path/to/coco128 --collect x
+python scripts/dual_detect.py --select
+```
+
 ## 减少照片漏检
 
 在仓库根目录运行以下命令。这个可选 Python 模式把标注图和检测框 JSON 保存到
