@@ -141,7 +141,7 @@ python -m http.server 8000 -d docs
 
 ## 跟踪
 
-![跟踪拼图](outputs/tracking/tracking_strip.jpg)
+![跟踪拼图](outputs/tracking/tracking_strip.png)
 
 Python 侧的跟踪器是 [`src/detection/tracker.py`](src/detection/tracker.py) 里的精简 SORT：
 
@@ -161,7 +161,7 @@ demo_pan.mp4  120 frames @ 24 fps  stride 1
   #9   Person     frames 108  span  13-119 score 0.57
 ```
 
-`tracking.json` 记录每条轨迹的类别、帧区间、命中次数与分数，`tracking_strip.jpg` 就是上面的
+`tracking.json` 记录每条轨迹的类别、帧区间、命中次数与分数，`tracking_strip.png` 就是上面的
 四帧拼图。
 
 浏览器侧在 [`docs/vcore.js`](docs/vcore.js) 里用了同一思路的轻量版：带速度预测的按类别 IoU 匹配，

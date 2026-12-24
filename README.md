@@ -149,7 +149,7 @@ confidence slider and the upload history (`IndexedDB`, last 24 images, reopen / 
 
 ## Tracking
 
-![Tracking contact sheet](outputs/tracking/tracking_strip.jpg)
+![Tracking contact sheet](outputs/tracking/tracking_strip.png)
 
 The Python tracker is a compact SORT variant in [`src/detection/tracker.py`](src/detection/tracker.py):
 
@@ -171,7 +171,7 @@ demo_pan.mp4  120 frames @ 24 fps  stride 1
 ```
 
 `tracking.json` records every track with its class, frame span, hit count and score, and
-`tracking_strip.jpg` is the four-frame contact sheet above.
+`tracking_strip.png` is the four-frame contact sheet above.
 
 The browser uses a lighter version of the same idea in [`docs/vcore.js`](docs/vcore.js): class-aware
 IoU matching with velocity prediction, plus a per-id display smoother so boxes glide between

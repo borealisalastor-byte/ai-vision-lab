@@ -215,7 +215,7 @@ def main() -> None:
 
     if burst:
         sheet = contact_sheet(burst, burst_labels)
-        sheet.save(args.out / "tracking_strip.jpg", quality=90)
+        sheet.save(args.out / "tracking_strip.png")
 
     print(f"\n{args.video.name}  {frame_index} frames @ {fps:g} fps  stride {args.stride}")
     print(f"  unique tracks {len(rows)}  mean lifetime {report['mean_track_frames']} frames  "
