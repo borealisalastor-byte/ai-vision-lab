@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -13,6 +14,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from detection.hybrid import HybridDetector
 from detection.labels import ZH, NAMES, label_for, color_for
+from detection.postprocess import Detection
+from scene_reasoning import Candidate, SceneModel
 
 FONT_CANDIDATES = [
     "C:/Windows/Fonts/msyh.ttc",
@@ -63,7 +66,19 @@ def main() -> None:
     parser.add_argument("--conf", type=float, default=0.25)
     parser.add_argument("--iou", type=float, default=0.45)
     parser.add_argument("--no-zh", action="store_true", help="show English labels only")
+    parser.add_argument("--scene-model", type=Path, help="optional experimental learned scene model")
+    parser.add_argument("--context-strength", type=float, default=0.7)
+    parser.add_argument("--candidate-json", action="store_true",
+                        help="export unmodified candidates, dimensions and optional refined scores")
+    parser.add_argument("--scene-threshold", type=float, default=None,
+                        help="optional filter after scene reasoning; --conf still controls initial proposals")
     args = parser.parse_args()
+    if args.scene_threshold is not None and (not args.scene_model or not 0 <= args.scene_threshold <= 1):
+        parser.error("--scene-threshold requires --scene-model and a value in [0, 1]")
+    if not 0 <= args.context_strength <= 1:
+        parser.error("--context-strength must be in [0, 1]")
+    scene_model = (SceneModel.from_dict(json.loads(args.scene_model.read_text(encoding="utf-8")))
+                   if args.scene_model else None)
 
     if args.coco.exists():
         detector = HybridDetector(args.model, args.coco)
@@ -76,6 +91,23 @@ def main() -> None:
     for path in args.images:
         image = Image.open(path)
         detections, elapsed = detector.detect(image, args.conf, args.iou)
+        # Zero-area boxes can appear when an anchor is clipped at an image boundary.
+        raw_candidates = [d for d in detections if d.box[0] < d.box[2] and d.box[1] < d.box[3]]
+        refinement = None
+        if scene_model is not None:
+            candidates = [Candidate(d.box, d.class_id, d.score) for d in raw_candidates]
+            refinement = scene_model.score(candidates, image.width, image.height,
+                                           strength=args.context_strength)
+            threshold = args.scene_threshold if args.scene_threshold is not None else 0.0
+            detections = [Detection(d.box, p, d.class_id)
+                          for d, p in zip(raw_candidates, refinement["context"]) if p >= threshold]
+            detections.sort(key=lambda d: d.score, reverse=True)
+        if args.candidate_json or scene_model is not None:
+            data = {"image_id": path.name, "width": image.width, "height": image.height,
+                    "detections": [{"box": list(d.box), "class_id": d.class_id, "score": d.score}
+                                   for d in raw_candidates], "refinement": refinement}
+            (args.out / f"{path.stem}_candidates.json").write_text(
+                json.dumps(data, indent=2, allow_nan=False) + "\n", encoding="utf-8")
         annotated = draw_detections(image, detections, bilingual=not args.no_zh)
         target = args.out / f"{path.stem}_detected.jpg"
         annotated.save(target, quality=92)
