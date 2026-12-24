@@ -239,6 +239,14 @@ ai-vision-lab/
   there is no appearance model or re-identification.
 - **No segmentation or per-class thresholds.** Live mode uses one global confidence threshold.
 
+
+## Experimental research: probabilistic scene reasoning
+
+The optional Python research pipeline adds monotone confidence calibration and a learned binary pairwise Markov Random Field on top of existing detections, with damped belief propagation, distribution-shift stress tests and a standalone two-state Bayesian existence filter. It preserves the raw detector and browser behavior. No trained scene model or claim of improved real-image accuracy is bundled.
+
+- [Method, manifest schema, ablations and reproduction commands](research/scene_reasoning.md)
+- Run the model-free checks with `python tests/test_scene_reasoning.py`.
+
 ## Roadmap
 
 - Fine-tune the open-vocabulary detector on a small curated set (kitchen, desk, wardrobe).
