@@ -214,6 +214,26 @@ python scripts/small_recovery.py
 python scripts/check_recovery.py --collect /path/to/coco128 /path/to/PennFudanPed
 ```
 
+#### 严格补检与提前结束推理
+
+执行 `python scripts/small_recovery.py samples/bus.jpg --strict`。严格模式要求 960 像素原图与翻转图均有同类框支持，交并比至少 50%。两个视角的分数都要达到 15%，面积小于图像 0.1% 时都要达到 25%。普通补检仍为默认选项。
+
+两种模式都会检查是否存在可补检的候选框。若 YOLO11x 没有可支持补检的低分框，就跳过 YOLO11m。若两者没有共同支持的新框，就跳过辅助 ONNX 推理。在下方样本中，12.50% 的照片跳过了 YOLO11m，56.25% 跳过了辅助 ONNX 推理。这两个比例存在重叠，不能换算为耗时降幅。
+
+| COCO val2017 小目标样本 · IoU ≥ 50% | 精确率 | 召回率 | 漏检率 | F1 |
+| --- | ---: | ---: | ---: | ---: |
+| YOLO11x | 85.63% | 65.32% | 34.68% | 74.11% |
+| Small Recovery | 83.06% | 69.13% | 30.87% | 75.46% |
+| Small Recovery `--strict` | 84.03% | 67.11% | 32.89% | 74.63% |
+
+选项在评估前固定。严格模式比普通补检少误报，也少检出部分真目标。使用完整的 [YOLO 格式标注](https://github.com/ultralytics/assets/releases/download/v0.0.0/coco2017labels.zip)，按文件名排序，以种子 2026 抽取 48 张至少含两个面积占比不超过 1% 的映射目标的照片。评估这些照片中的全部映射目标。此结果不能代表完整 COCO 验证集。将标注放在 `labels/val2017`，所列原图放在 `images/val2017`。最后一个命令可从缓存复算。
+
+```bash
+python scripts/evaluate_recovery.py --list-images /path/to/coco
+python scripts/evaluate_recovery.py --collect /path/to/coco
+python scripts/evaluate_recovery.py
+```
+
 ### 减少照片漏检（可选）
 
 这个可选 Python 模式把标注图和检测框 JSON 保存到 `outputs/recall/`，浏览器版保持原样。

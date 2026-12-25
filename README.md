@@ -214,6 +214,26 @@ python scripts/small_recovery.py
 python scripts/check_recovery.py --collect /path/to/coco128 /path/to/PennFudanPed
 ```
 
+#### Strict recovery and early exits
+
+Run `python scripts/small_recovery.py samples/bus.jpg --strict` to require same-class matches at 50% IoU or higher in both the original and mirrored 960 px views. Each view needs a score of at least 15%, raised to 25% for boxes smaller than 0.1% of the image. Standard recovery remains the default.
+
+Both modes skip YOLO11m when no rejected YOLO11x box can support a new detection. They skip auxiliary ONNX inference when the primary models have no eligible new candidate. On the sample below, 12.50% of photos skipped YOLO11m and 56.25% skipped auxiliary ONNX inference. These overlapping rates measure skipped work, not elapsed time.
+
+| COCO val2017 small-object sample · IoU ≥ 50% | Precision | Recall | Miss rate | F1 |
+| --- | ---: | ---: | ---: | ---: |
+| YOLO11x | 85.63% | 65.32% | 34.68% | 74.11% |
+| Small Recovery | 83.06% | 69.13% | 30.87% | 75.46% |
+| Small Recovery `--strict` | 84.03% | 67.11% | 32.89% | 74.63% |
+
+Strict recovery removed some false positives and some true detections. We fixed the settings before evaluation. From the complete [YOLO labels](https://github.com/ultralytics/assets/releases/download/v0.0.0/coco2017labels.zip), we sorted filenames and sampled 48 photos with seed 2026, each containing at least two mapped objects covering at most 1% of the image each. We scored all mapped objects on these photos. This is a targeted sample, not a full COCO benchmark. Place labels under `labels/val2017` and the listed images under `images/val2017`. The last command replays cached predictions.
+
+```bash
+python scripts/evaluate_recovery.py --list-images /path/to/coco
+python scripts/evaluate_recovery.py --collect /path/to/coco
+python scripts/evaluate_recovery.py
+```
+
 ### Reducing missed detections (optional)
 
 The optional Python mode writes annotated JPEGs and box JSON to `outputs/recall/`; the browser stays unchanged.
