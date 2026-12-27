@@ -40,8 +40,8 @@ class MultiscaleTests(unittest.TestCase):
         self.assertEqual(matched[1], box(0.4, 2))
 
     def test_boundary_and_duplicate_suppression(self):
-        self.assertEqual(len(list(clusters([[box(0.9)], [box(0.8, 10)]]))), 1)
-        self.assertEqual(len(list(clusters([[box(0.9)], [box(0.8, 12)]]))), 2)
+        self.assertEqual(len(list(clusters([[box(0.9)], [box(0.8, 8)]]))), 1)
+        self.assertEqual(len(list(clusters([[box(0.9)], [box(0.8, 9)]]))), 2)
         views = [[box(0.9), box(0.7, 1)] for _ in range(3)]
         self.assertEqual(len(fuse(*views)), 1)
 
@@ -55,10 +55,18 @@ class MultiscaleTests(unittest.TestCase):
         self.assertLess(result["box"][0], 6)
 
     def test_score_and_localization_have_distinct_weights(self):
-        (result,) = fuse([box(0.6)], [], [box(0.6, 6)])
-        self.assertAlmostEqual(result["score"], 0.48)
+        (result,) = fuse([box(0.6)], [box(0.3, 3)], [box(0.6, 6)])
+        self.assertAlmostEqual(result["score"], 0.60)
         self.assertAlmostEqual(result["box"][0], 3)
-        self.assertEqual(fuse([], [], [box(1)]), [])
+        self.assertEqual(fuse([], [], [box(0.7)]), [])
+
+    def test_two_views_do_not_double_count_medium_confidence(self):
+        detail = box(0.75)
+        self.assertEqual(fuse([], [box(0.99)], [detail]), [])
+        (d,) = fuse([], [], [box(0.8)])
+        self.assertAlmostEqual(d["score"], 0.32)
+        (d,) = fuse([box(0.5)], [box(0.85)], [box(0.5, 5)])
+        self.assertAlmostEqual(d["score"], 0.5)
 
     def test_photo_reuses_medium_model(self):
         dual = MagicMock()
