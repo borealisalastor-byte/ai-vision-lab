@@ -2,6 +2,7 @@
 """Compare fixed recovery policies on a COCO val2017 small-object sample."""
 
 import argparse
+import hashlib
 import json
 import random
 from pathlib import Path
@@ -14,22 +15,35 @@ def labels(path, mapping):
             yield mapping[int(c)], x, y, w, h
 
 
-def sample(root, mapping):
+def sample(root, mapping, *, holdout=False):
     files = sorted((root / "labels/val2017").glob("*.txt"))
     eligible = [
         p
         for p in files
         if sum(w * h <= 0.01 for _, _, _, w, h in labels(p, mapping)) >= 2
     ]
-    return random.Random(2026).sample(eligible, 48)
+    pilot = random.Random(2026).sample(eligible, 48)
+    if not holdout:
+        return pilot
+    excluded = set(pilot)
+    paths = random.Random(2027).sample([p for p in eligible if p not in excluded], 96)
+    verify_holdout([p.stem + ".jpg" for p in paths])
+    return paths
 
 
-def collect(root, output):
+def verify_holdout(names):
+    """Fail before inference or scoring if the fixed sample has changed."""
+    digest = hashlib.sha256("\n".join(sorted(names)).encode()).hexdigest()
+    if digest != "005a46dd31e95a4e214472a167cc4feda9f36bdfbd13f3556cd162c8ed89f1df":
+        raise ValueError("expected the complete disjoint seed-2027 COCO sample")
+
+
+def collect(root, output, *, holdout=False):
     import torch
     from dual_detect import detect, model_for
     from recall import COCO_TO_VESTRA, Detector, HybridDetector, Image, auxiliary
 
-    paths = sample(root, COCO_TO_VESTRA)
+    paths = sample(root, COCO_TO_VESTRA, holdout=holdout)
     xmodel, mmodel = model_for("x"), model_for("m")
     torch.set_num_threads(2)
     hybrid = HybridDetector("models/omni191.onnx", "models/coco.onnx", num_threads=1)
@@ -76,7 +90,11 @@ def collect(root, output):
                 auxiliary(large, im),
                 auxiliary(large, im, True),
             ]
-        records.append((row, x, groups))
+        if holdout:
+            detail = detect(mmodel, path, imgsz=1152, rect=True)
+            records.append((row, x, groups, detail))
+        else:
+            records.append((row, x, groups))
         print(path.name, flush=True)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(records))
@@ -125,6 +143,65 @@ def compare(data, threshold):
     return report
 
 
+def compare_multiscale(data, threshold):
+    """Re-match each detector independently, then bootstrap paired photos."""
+    import numpy as np
+    from multiscale_recovery import fuse
+    from small_recovery import CONFIG, Scene, recover
+
+    from scene_reasoning import match_candidates
+
+    counts = []
+    for row, x, groups, detail in data:
+        base = recover(x, groups, *CONFIG, row["width"] * row["height"])
+        new = fuse(x, groups[0], detail)
+        stats = [len(row["truth"])]
+        for boxes in (base, new):
+            scene = Scene.from_dict(dict(row, detections=boxes))
+            stats.extend([len(boxes), match_candidates(scene, threshold).sum()])
+        counts.append(stats)
+    counts = np.asarray(counts)
+    if not len(counts) or counts[:, 0].sum() == 0:
+        raise ValueError("evaluation needs annotated ground truth")
+
+    def metrics(totals, start):
+        gt, selected, matched = (
+            totals[..., 0],
+            totals[..., start],
+            totals[..., start + 1],
+        )
+        precision = matched / np.maximum(selected, 1)
+        recall = matched / np.maximum(gt, 1)
+        f1 = 2 * matched / np.maximum(gt + selected, 1)
+        return np.stack([precision, recall, f1], axis=-1)
+
+    labels = ("precision", "recall", "f1")
+    report = {}
+    for name, start in (("recovery", 1), ("multiscale", 3)):
+        p, r, f = metrics(counts.sum(axis=0), start)
+        report[name] = {
+            "precision": f"{p:.2%}",
+            "recall": f"{r:.2%}",
+            "miss": f"{1 - r:.2%}",
+            "f1": f"{f:.2%}",
+        }
+
+    n = len(counts)
+    weights = np.random.default_rng(17).multinomial(n, [1 / n] * n, size=10000)
+    samples = weights @ counts
+    samples = samples[(samples[:, 0] > 0) & (samples[:, 1] > 0) & (samples[:, 3] > 0)]
+    delta = metrics(samples, 3) - metrics(samples, 1)
+    report["paired_95pct_interval_pp"] = (
+        {
+            label: [f"{q:+.2f}" for q in np.quantile(100 * values, [0.025, 0.975])]
+            for label, values in zip(labels, delta.T)
+        }
+        if len(delta)
+        else None
+    )
+    return report
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
@@ -138,19 +215,40 @@ def main():
         type=Path,
         help="List the selected image names using the full val2017 labels",
     )
-    parser.add_argument("--cache", type=Path, default=Path("outputs/val-recovery.json"))
+    parser.add_argument(
+        "--holdout",
+        action="store_true",
+        help="compare Small Recovery and multiscale on the disjoint seed-2027 sample",
+    )
+    parser.add_argument("--cache", type=Path)
     args = parser.parse_args()
+    if args.cache is None:
+        args.cache = Path(
+            "outputs/holdout-recovery.json"
+            if args.holdout
+            else "outputs/val-recovery.json"
+        )
     if args.list_images:
         from recall import COCO_TO_VESTRA
 
-        for path in sample(args.list_images, COCO_TO_VESTRA):
+        for path in sample(args.list_images, COCO_TO_VESTRA, holdout=args.holdout):
             print(path.stem + ".jpg")
         return
     data = (
-        collect(args.collect, args.cache)
+        collect(args.collect, args.cache, holdout=args.holdout)
         if args.collect
         else json.loads(args.cache.read_text())
     )
+    if args.holdout:
+        verify_holdout([record[0]["image_id"] for record in data])
+        if any(len(record) != 4 or len(record[2]) != 5 for record in data):
+            parser.error("expected all model views and high-resolution detections")
+        print(
+            json.dumps(
+                {f"{t:.0%}": compare_multiscale(data, t) for t in (0.5, 0.75)}, indent=2
+            )
+        )
+        return
     if len(data) != 48 or len({row["image_id"] for row, _, _ in data}) != 48:
         parser.error("expected the full sample of 48 distinct images")
     print(json.dumps({f"{t:.0%}": compare(data, t) for t in (0.5, 0.75)}, indent=2))
