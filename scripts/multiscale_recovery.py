@@ -8,10 +8,11 @@ from pathlib import Path
 from scene_experiment import iou
 
 # Sources in order: X at 640, M at 640, M at 1152.
-SCORE_WEIGHTS = (3, 1, 1)
+# Count the medium model once for confidence. Both views inform localization.
+SCORE_WEIGHTS = (3, 0, 2)
 BOX_WEIGHTS = (2, 1, 2)
-SCORE_THRESHOLD = 0.28
-MATCH_IOU = 0.45
+SCORE_THRESHOLD = 0.31
+MATCH_IOU = 0.55
 NMS_IOU = 0.50
 
 

@@ -27,6 +27,9 @@ def sample(root, mapping, *, holdout=False):
         return pilot
     excluded = set(pilot)
     paths = random.Random(2027).sample([p for p in eligible if p not in excluded], 96)
+    # Seed 2027 was used to revise the fusion rule after the pilot.
+    excluded.update(paths)
+    paths = random.Random(2028).sample([p for p in eligible if p not in excluded], 96)
     verify_holdout([p.stem + ".jpg" for p in paths])
     return paths
 
@@ -34,8 +37,8 @@ def sample(root, mapping, *, holdout=False):
 def verify_holdout(names):
     """Fail before inference or scoring if the fixed sample has changed."""
     digest = hashlib.sha256("\n".join(sorted(names)).encode()).hexdigest()
-    if digest != "005a46dd31e95a4e214472a167cc4feda9f36bdfbd13f3556cd162c8ed89f1df":
-        raise ValueError("expected the complete disjoint seed-2027 COCO sample")
+    if digest != "96d5f88ebbef403a2071b0575d493cd58c027191695a7ebe0ae221fad03e8b4f":
+        raise ValueError("expected the complete disjoint seed-2028 COCO sample")
 
 
 def collect(root, output, *, holdout=False):
@@ -218,15 +221,13 @@ def main():
     parser.add_argument(
         "--holdout",
         action="store_true",
-        help="compare Small Recovery and multiscale on the disjoint seed-2027 sample",
+        help="compare Small Recovery and multiscale on the disjoint seed-2028 sample",
     )
     parser.add_argument("--cache", type=Path)
     args = parser.parse_args()
     if args.cache is None:
         args.cache = Path(
-            "outputs/holdout-recovery.json"
-            if args.holdout
-            else "outputs/val-recovery.json"
+            "outputs/holdout-2028.json" if args.holdout else "outputs/val-recovery.json"
         )
     if args.list_images:
         from recall import COCO_TO_VESTRA
