@@ -234,6 +234,27 @@ python scripts/evaluate_recovery.py --collect /path/to/coco
 python scripts/evaluate_recovery.py
 ```
 
+### Multi-scale fusion (optional)
+
+Run `python scripts/multiscale_recovery.py samples/bus.jpg` with the YOLO11x and YOLO11m weights above. Both detectors run at 640 px. YOLO11m also runs at 1152 px on every photo. Each view contributes at most one same-class box per cluster at IoU ≥ 55%. YOLO11x contributes 60% of the score and the high-resolution view contributes 40%. Missing votes count as zero. The 640 px medium model helps localize the box without voting twice. A 31% score cutoff precedes same-class duplicate suppression. Fusion can move or drop original boxes. The default mode stays unchanged.
+
+| COCO val2017 holdout | Precision | Recall | Miss rate | F1 |
+| --- | ---: | ---: | ---: | ---: |
+| Small Recovery · IoU ≥ 50% | 77.30% | 61.64% | 38.36% | 68.59% |
+| Multi-scale · IoU ≥ 50% | 79.38% | 63.04% | 36.96% | 70.27% |
+| Small Recovery · IoU ≥ 75% | 66.49% | 53.02% | 46.98% | 58.99% |
+| Multi-scale · IoU ≥ 75% | 68.66% | 54.53% | 45.47% | 60.78% |
+
+At 50% IoU the paired 95% bootstrap intervals for the changes in percentage points were +0.17 to +4.01 for precision and +0.11 to +2.72 for recall. Both intervals exclude zero on this sample.
+
+After tuning on the seed 2026 and 2027 samples, we froze the rule and drew 96 other eligible photos with seed 2028. Both methods ran on the same photos. We matched all mapped classes one-to-one in score order within each class. These results apply to this small-object-enriched sample. Collection requires the COCO files above and the original ONNX weights. Replay uses the saved cache and NumPy.
+
+```bash
+python scripts/evaluate_recovery.py --holdout --list-images /path/to/coco
+python scripts/evaluate_recovery.py --holdout --collect /path/to/coco
+python scripts/evaluate_recovery.py --holdout
+```
+
 ### Reducing missed detections (optional)
 
 The optional Python mode writes annotated JPEGs and box JSON to `outputs/recall/`; the browser stays unchanged.

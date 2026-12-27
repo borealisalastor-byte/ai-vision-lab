@@ -234,6 +234,27 @@ python scripts/evaluate_recovery.py --collect /path/to/coco
 python scripts/evaluate_recovery.py
 ```
 
+### 多尺度融合（可选）
+
+运行 `python scripts/multiscale_recovery.py samples/bus.jpg`。需要上面的 YOLO11x 和 YOLO11m 权重。两者先在 640 像素下检测，YOLO11m 再以 1152 像素检测。融合时每个视角最多贡献一个同类框，匹配 IoU 至少为 55%。YOLO11x 和高分辨率 YOLO11m 分别占总分的 60% 和 40%，缺失项计零。普通分辨率的 YOLO11m 只帮助定位，避免重复计分。总分至少为 31% 才保留，随后对同类框去重。此模式可能移动或移除原框，每张图均需运行高分辨率推理。默认模式保持不变。
+
+| COCO val2017 留出样本 | 精确率 | 召回率 | 漏检率 | F1 |
+| --- | ---: | ---: | ---: | ---: |
+| Small Recovery · IoU ≥ 50% | 77.30% | 61.64% | 38.36% | 68.59% |
+| 多尺度融合 · IoU ≥ 50% | 79.38% | 63.04% | 36.96% | 70.27% |
+| Small Recovery · IoU ≥ 75% | 66.49% | 53.02% | 46.98% | 58.99% |
+| 多尺度融合 · IoU ≥ 75% | 68.66% | 54.53% | 45.47% | 60.78% |
+
+在 50% IoU 下，按图片配对重采样所得的 95% 差值区间为精确率 +0.17 至 +4.01 个百分点，召回率 +0.11 至 +2.72 个百分点。在这组样本上，两个区间均高于零。
+
+在种子 2026 和 2027 的样本上调整参数后，固定规则，从其余符合上文条件的图片中以种子 2028 抽取 96 张。两个方法在相同图片上重新推理，对所有映射类别按分数降序做同类一对一匹配。结果仅适用于这批小目标较多的照片。复测需要上文的 COCO 文件和原版 ONNX 权重，最后一条命令只需缓存和 NumPy。
+
+```bash
+python scripts/evaluate_recovery.py --holdout --list-images /path/to/coco
+python scripts/evaluate_recovery.py --holdout --collect /path/to/coco
+python scripts/evaluate_recovery.py --holdout
+```
+
 ### 减少照片漏检（可选）
 
 这个可选 Python 模式把标注图和检测框 JSON 保存到 `outputs/recall/`，浏览器版保持原样。
