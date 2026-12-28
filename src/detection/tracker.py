@@ -151,6 +151,8 @@ class _TrackState(Track):
     """Internal track that also carries its filter (not part of the public API)."""
 
     filter: KalmanBoxFilter = None  # type: ignore[assignment]
+    # Unlike time_since_update, this only counts frames the detector examined.
+    missed_detections: int = 0
 
 
 # --------------------------------------------------------------------------- #
@@ -164,7 +166,7 @@ class SortTracker:
     iou_threshold:
         Minimum IoU between a predicted box and a detection to count as a match.
     max_age:
-        Frames a track may go unmatched before it is retired.
+        Consecutive detection passes a track may miss before it is retired.
     min_hits:
         Associations needed before a track is reported as confirmed.
     trail_length:
@@ -240,17 +242,34 @@ class SortTracker:
         self._next_id = 1
         self._tracks.clear()
 
-    def update(self, detections: Iterable[Any], frame_index: int | None = None) -> list[Track]:
-        """Advance one frame and return *confirmed, currently visible* tracks."""
+    def _advance(self, frame_index: int | None) -> list[np.ndarray]:
         self.frame_index = self.frame_index + 1 if frame_index is None else int(frame_index)
-
-        dets = [self._unpack(d) for d in detections]
         predicted = []
         for track in self._tracks:
             predicted.append(track.filter.predict())
             track.age += 1
             track.time_since_update += 1
+        return predicted
 
+    def predict_only(self, frame_index: int | None = None) -> list[Track]:
+        """Advance motion on a skipped frame without recording a hit or a miss.
+
+        Only extrapolate confirmed tracks visible on the last detection pass.
+        An actual pass with no detections must call update([]) instead.
+        """
+        predicted = self._advance(frame_index)
+        visible = []
+        for track, box in zip(self._tracks, predicted):
+            track.box = box
+            if track.confirmed and track.missed_detections == 0:
+                track.trail.append(track.center())
+                visible.append(track)
+        return visible
+
+    def update(self, detections: Iterable[Any], frame_index: int | None = None) -> list[Track]:
+        """Advance one detection frame and return confirmed, visible tracks."""
+        dets = [self._unpack(d) for d in detections]
+        predicted = self._advance(frame_index)
         pairs = self._associate(predicted, dets)
         matched_dets: set[int] = set()
 
@@ -291,10 +310,12 @@ class SortTracker:
 
         kept: list[_TrackState] = []
         for track in self._tracks:
-            if track.time_since_update > self.max_age:
-                continue
-            if not track.confirmed and track.time_since_update > 0:
-                continue
+            if track.time_since_update == 0:
+                track.missed_detections = 0
+            else:
+                track.missed_detections += 1
+                if not track.confirmed or track.missed_detections > self.max_age:
+                    continue
             kept.append(track)
         self._tracks = kept
 
