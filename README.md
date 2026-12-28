@@ -18,6 +18,15 @@
 </p>
 
 <p align="center">
+  <strong>#1 on encoreshao’s Computer Vision list for new repositories</strong> · Dec 9–12, 2026<br>
+  <sub>This <a href="https://github.com/encoreshao/github-trending/blob/a89c9cd6cd717954ecd4abaf97dd167210ec0fdd/index.js#L224-L229">independent ranking</a> sorts repositories created in the past 7 days by total stars ·
+  <a href="https://github.com/encoreshao/github-trending/blob/a89c9cd6cd717954ecd4abaf97dd167210ec0fdd/docs/topics/computer-vision/2026/12/2026-12-09.csv">Dec 9</a> ·
+  <a href="https://github.com/encoreshao/github-trending/blob/a89c9cd6cd717954ecd4abaf97dd167210ec0fdd/docs/topics/computer-vision/2026/12/2026-12-10.csv">Dec 10</a> ·
+  <a href="https://github.com/encoreshao/github-trending/blob/a89c9cd6cd717954ecd4abaf97dd167210ec0fdd/docs/topics/computer-vision/2026/12/2026-12-11.csv">Dec 11</a> ·
+  <a href="https://github.com/encoreshao/github-trending/blob/a89c9cd6cd717954ecd4abaf97dd167210ec0fdd/docs/topics/computer-vision/2026/12/2026-12-12.csv">Dec 12</a></sub>
+</p>
+
+<p align="center">
   <img src="outputs/tracking/tracking_demo.webp" alt="Animated tracking demo: Person, Bus, Jacket, Coat and Jeans boxes keep persistent IDs across a street scene" width="640">
 </p>
 
