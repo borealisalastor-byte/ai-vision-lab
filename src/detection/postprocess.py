@@ -68,7 +68,8 @@ def decode(
     class_ids = class_scores.argmax(axis=1)
     scores = class_scores.max(axis=1)
 
-    mask = scores >= conf_threshold
+    # Check the raw coordinates before clipping can turn infinities into edges.
+    mask = (scores >= conf_threshold) & np.isfinite(scores) & np.isfinite(boxes).all(axis=1)
     if not np.any(mask):
         return []
 
@@ -82,6 +83,11 @@ def decode(
     width, height = meta.original
     boxes[:, [0, 2]] = boxes[:, [0, 2]].clip(0, width)
     boxes[:, [1, 3]] = boxes[:, [1, 3]].clip(0, height)
+
+    # An anchor entirely in the padding collapses at the image boundary.
+    # Drop it before NMS and the global limit can displace a visible detection.
+    visible = (boxes[:, 2] > boxes[:, 0]) & (boxes[:, 3] > boxes[:, 1])
+    boxes, scores, class_ids = boxes[visible], scores[visible], class_ids[visible]
 
     keep = class_aware_nms(boxes, scores, class_ids, iou_threshold)
     keep = sorted(keep, key=lambda index: scores[index], reverse=True)[:max_detections]
