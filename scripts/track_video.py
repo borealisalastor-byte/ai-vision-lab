@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Run detection + multi-object tracking on a video and write an annotated clip.
 
-Every frame is detected independently; the tracker then links boxes across
-frames so each object keeps a stable id, draws its motion trail, and survives
-short occlusions.
+With --stride N, the detector runs every Nth frame. Between passes the
+tracker predicts motion for confirmed objects. Only detector results can
+confirm a track or count as a miss.
 
     python scripts/make_demo_clip.py          # build samples/demo_pan.mp4
     python scripts/track_video.py             # track it, write outputs/tracking/
@@ -118,7 +118,8 @@ def main() -> None:
     parser.add_argument("--iou", type=float, default=0.45)
     parser.add_argument("--stride", type=int, default=1, help="run detection every Nth frame")
     parser.add_argument("--max-frames", type=int, default=0)
-    parser.add_argument("--max-age", type=int, default=12)
+    parser.add_argument("--max-age", type=int, default=12,
+                        help="missed detection passes to tolerate before retiring a track")
     parser.add_argument("--no-zh", action="store_true")
     parser.add_argument("--no-trail", action="store_true")
     args = parser.parse_args()
@@ -149,7 +150,6 @@ def main() -> None:
     writer = H264Writer(video_out, fps, int(capture.get(3)), int(capture.get(4)))
 
     track_history: dict[int, dict] = {}
-    last_detections = []
     burst = []
     burst_labels: list[str] = []
     detect_ms_total = 0.0
@@ -165,18 +165,21 @@ def main() -> None:
 
         if frame_index % max(1, args.stride) == 0:
             detections, elapsed = detector.detect(frame, args.conf, args.iou)
-            last_detections = detections
+            tracks = tracker.update(detections, frame_index=frame_index)
             detect_ms_total += elapsed
             detect_calls += 1
+        else:
+            tracks = tracker.predict_only(frame_index=frame_index)
 
-        tracks = tracker.update(last_detections, frame_index=frame_index)
         for track in tracks:
             entry = track_history.setdefault(
                 track.track_id,
                 {"id": track.track_id, "class_id": track.class_id, "first_frame": frame_index,
-                 "frames": 0, "score": 0.0},
+                 "frames": 0, "predicted_frames": 0, "score": 0.0},
             )
             entry["frames"] += 1
+            if track.time_since_update:
+                entry["predicted_frames"] += 1
             entry["last_frame"] = frame_index
             entry["score"] = round(float(track.score), 4)
 
@@ -204,6 +207,7 @@ def main() -> None:
         "frames": frame_index,
         "fps": round(fps, 2),
         "stride": args.stride,
+        "detection_calls": detect_calls,
         "conf": args.conf,
         "unique_tracks": len(rows),
         "mean_track_frames": round(sum(r["frames"] for r in rows) / max(len(rows), 1), 1),
