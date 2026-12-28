@@ -18,6 +18,15 @@
 </p>
 
 <p align="center">
+  <strong>encoreshao 计算机视觉新仓库榜第 1 名</strong> · 2026 年 12 月 9–12 日<br>
+  <sub><a href="https://github.com/encoreshao/github-trending/blob/a89c9cd6cd717954ecd4abaf97dd167210ec0fdd/index.js#L224-L229">独立榜单</a>按 Star 总数对近 7 天创建的仓库排名 ·
+  <a href="https://github.com/encoreshao/github-trending/blob/a89c9cd6cd717954ecd4abaf97dd167210ec0fdd/docs/topics/computer-vision/2026/12/2026-12-09.csv">9 日</a> ·
+  <a href="https://github.com/encoreshao/github-trending/blob/a89c9cd6cd717954ecd4abaf97dd167210ec0fdd/docs/topics/computer-vision/2026/12/2026-12-10.csv">10 日</a> ·
+  <a href="https://github.com/encoreshao/github-trending/blob/a89c9cd6cd717954ecd4abaf97dd167210ec0fdd/docs/topics/computer-vision/2026/12/2026-12-11.csv">11 日</a> ·
+  <a href="https://github.com/encoreshao/github-trending/blob/a89c9cd6cd717954ecd4abaf97dd167210ec0fdd/docs/topics/computer-vision/2026/12/2026-12-12.csv">12 日</a></sub>
+</p>
+
+<p align="center">
   <img src="outputs/tracking/tracking_demo.webp" alt="跟踪演示动画：Person、Bus、Jacket、Coat 与 Jeans 在街景中保持持久编号" width="640">
 </p>
 
