@@ -255,6 +255,30 @@ python scripts/evaluate_recovery.py --holdout --collect /path/to/coco
 python scripts/evaluate_recovery.py --holdout
 ```
 
+#### YOLO11x 高分辨率复检（可选）
+
+使用 `--x960` 时，程序会复用已经加载的 YOLO11x 权重，在 960 像素下再推理一次。这会增加每张图片的计算量。该模式同时调整了融合权重和阈值，因此下表衡量的是整套配置的效果。省略该选项可保持原来的多尺度检测结果。
+
+| COCO val2017 · 独立样本 | 精确率 | 召回率 | 漏检率 | F1 |
+| --- | ---: | ---: | ---: | ---: |
+| 多尺度融合 · IoU ≥ 50% | 79.12% | 62.59% | 37.41% | 69.89% |
+| 多尺度融合 + `--x960` · IoU ≥ 50% | 80.10% | 63.75% | 36.25% | 71.00% |
+| 多尺度融合 · IoU ≥ 75% | 69.29% | 54.81% | 45.19% | 61.20% |
+| 多尺度融合 + `--x960` · IoU ≥ 75% | 68.74% | 54.71% | 45.29% | 60.93% |
+
+两种方法使用同一批照片。上节的样本用于本轮调参。固定配置后，从剩余符合条件的图片中用随机种子 2029 抽取 96 张，排除前三次抽样的所有照片。评估覆盖所有映射类别，不能直接用本表的绝对数值与上表比较。
+
+在 50% IoU 下，占画面面积不超过 1% 的目标召回率从 49.38% 提高到 51.25%。在更严格的 75% IoU 下，精确率和召回率均略有下降，因此高分辨率复检默认关闭。
+
+在 50% IoU 下，按图片配对重采样得到的 95% 变化区间为精确率 -0.18 至 +2.13 个百分点、召回率 +0.31 至 +2.03 个百分点。区间包含零的指标仍有不确定性。
+
+```bash
+python scripts/multiscale_recovery.py samples/bus.jpg --x960
+python scripts/evaluate_recovery.py --x960 --list-images /path/to/coco
+python scripts/evaluate_recovery.py --x960 --collect /path/to/coco
+python scripts/evaluate_recovery.py --x960
+```
+
 ### 减少照片漏检（可选）
 
 这个可选 Python 模式把标注图和检测框 JSON 保存到 `outputs/recall/`，浏览器版保持原样。

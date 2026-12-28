@@ -255,6 +255,30 @@ python scripts/evaluate_recovery.py --holdout --collect /path/to/coco
 python scripts/evaluate_recovery.py --holdout
 ```
 
+#### Optional YOLO11x pass at 960 px
+
+Use `--x960` to run a second YOLO11x pass at 960 px with the weights already in memory. This adds computation to every photo. The mode also changes the fusion weights and thresholds, so the comparison measures the combined effect. Omit the flag to keep the original multi-scale output.
+
+| COCO val2017 · separate sample | Precision | Recall | Miss rate | F1 |
+| --- | ---: | ---: | ---: | ---: |
+| Multi-scale · IoU ≥ 50% | 79.12% | 62.59% | 37.41% | 69.89% |
+| Multi-scale + `--x960` · IoU ≥ 50% | 80.10% | 63.75% | 36.25% | 71.00% |
+| Multi-scale · IoU ≥ 75% | 69.29% | 54.81% | 45.19% | 61.20% |
+| Multi-scale + `--x960` · IoU ≥ 75% | 68.74% | 54.71% | 45.29% | 60.93% |
+
+Both methods use the same photos. We tuned the new mode on the preceding sample, froze the settings and drew 96 other eligible photos with seed 2029. We excluded all three prior samples. We scored all mapped classes. Compare the paired rows here, since the preceding table uses different images.
+
+At 50% IoU, recall for objects covering at most 1% of the image rose from 49.38% to 51.25%. Both precision and recall fell slightly at 75% IoU, so this pass remains optional.
+
+At 50% IoU, paired 95% bootstrap intervals in percentage points were -0.18 to +2.13 for precision and +0.31 to +2.03 for recall. An interval spanning zero leaves the direction of change uncertain.
+
+```bash
+python scripts/multiscale_recovery.py samples/bus.jpg --x960
+python scripts/evaluate_recovery.py --x960 --list-images /path/to/coco
+python scripts/evaluate_recovery.py --x960 --collect /path/to/coco
+python scripts/evaluate_recovery.py --x960
+```
+
 ### Reducing missed detections (optional)
 
 The optional Python mode writes annotated JPEGs and box JSON to `outputs/recall/`; the browser stays unchanged.
