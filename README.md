@@ -214,6 +214,71 @@ python scripts/small_recovery.py
 python scripts/check_recovery.py --collect /path/to/coco128 /path/to/PennFudanPed
 ```
 
+#### Strict recovery and early exits
+
+Run `python scripts/small_recovery.py samples/bus.jpg --strict` to require same-class matches at 50% IoU or higher in both the original and mirrored 960 px views. Each view needs a score of at least 15%, raised to 25% for boxes smaller than 0.1% of the image. Standard recovery remains the default.
+
+Both modes skip YOLO11m when no rejected YOLO11x box can support a new detection. They skip auxiliary ONNX inference when the primary models have no eligible new candidate. On the sample below, 12.50% of photos skipped YOLO11m and 56.25% skipped auxiliary ONNX inference. These overlapping rates measure skipped work, not elapsed time.
+
+| COCO val2017 small-object sample · IoU ≥ 50% | Precision | Recall | Miss rate | F1 |
+| --- | ---: | ---: | ---: | ---: |
+| YOLO11x | 85.63% | 65.32% | 34.68% | 74.11% |
+| Small Recovery | 83.06% | 69.13% | 30.87% | 75.46% |
+| Small Recovery `--strict` | 84.03% | 67.11% | 32.89% | 74.63% |
+
+Strict recovery removed some false positives and some true detections. We fixed the settings before evaluation. From the complete [YOLO labels](https://github.com/ultralytics/assets/releases/download/v0.0.0/coco2017labels.zip), we sorted filenames and sampled 48 photos with seed 2026, each containing at least two mapped objects covering at most 1% of the image each. We scored all mapped objects on these photos. This is a targeted sample, not a full COCO benchmark. Place labels under `labels/val2017` and the listed images under `images/val2017`. The last command replays cached predictions.
+
+```bash
+python scripts/evaluate_recovery.py --list-images /path/to/coco
+python scripts/evaluate_recovery.py --collect /path/to/coco
+python scripts/evaluate_recovery.py
+```
+
+### Multi-scale fusion (optional)
+
+Run `python scripts/multiscale_recovery.py samples/bus.jpg` with the YOLO11x and YOLO11m weights above. Both detectors run at 640 px. YOLO11m also runs at 1152 px on every photo. Each view contributes at most one same-class box per cluster at IoU ≥ 55%. YOLO11x contributes 60% of the score and the high-resolution view contributes 40%. Missing votes count as zero. The 640 px medium model helps localize the box without voting twice. A 31% score cutoff precedes same-class duplicate suppression. Fusion can move or drop original boxes. The default mode stays unchanged.
+
+| COCO val2017 holdout | Precision | Recall | Miss rate | F1 |
+| --- | ---: | ---: | ---: | ---: |
+| Small Recovery · IoU ≥ 50% | 77.30% | 61.64% | 38.36% | 68.59% |
+| Multi-scale · IoU ≥ 50% | 79.38% | 63.04% | 36.96% | 70.27% |
+| Small Recovery · IoU ≥ 75% | 66.49% | 53.02% | 46.98% | 58.99% |
+| Multi-scale · IoU ≥ 75% | 68.66% | 54.53% | 45.47% | 60.78% |
+
+At 50% IoU the paired 95% bootstrap intervals for the changes in percentage points were +0.17 to +4.01 for precision and +0.11 to +2.72 for recall. Both intervals exclude zero on this sample.
+
+After tuning on the seed 2026 and 2027 samples, we froze the rule and drew 96 other eligible photos with seed 2028. Both methods ran on the same photos. We matched all mapped classes one-to-one in score order within each class. These results apply to this small-object-enriched sample. Collection requires the COCO files above and the original ONNX weights. Replay uses the saved cache and NumPy.
+
+```bash
+python scripts/evaluate_recovery.py --holdout --list-images /path/to/coco
+python scripts/evaluate_recovery.py --holdout --collect /path/to/coco
+python scripts/evaluate_recovery.py --holdout
+```
+
+#### Optional YOLO11x pass at 960 px
+
+Use `--x960` to run a second YOLO11x pass at 960 px with the weights already in memory. This adds computation to every photo. The mode also changes the fusion weights and thresholds, so the comparison measures the combined effect. Omit the flag to keep the original multi-scale output.
+
+| COCO val2017 · separate sample | Precision | Recall | Miss rate | F1 |
+| --- | ---: | ---: | ---: | ---: |
+| Multi-scale · IoU ≥ 50% | 79.12% | 62.59% | 37.41% | 69.89% |
+| Multi-scale + `--x960` · IoU ≥ 50% | 80.10% | 63.75% | 36.25% | 71.00% |
+| Multi-scale · IoU ≥ 75% | 69.29% | 54.81% | 45.19% | 61.20% |
+| Multi-scale + `--x960` · IoU ≥ 75% | 68.74% | 54.71% | 45.29% | 60.93% |
+
+Both methods use the same photos. We tuned the new mode on the preceding sample, froze the settings and drew 96 other eligible photos with seed 2029. We excluded all three prior samples. We scored all mapped classes. Compare the paired rows here, since the preceding table uses different images.
+
+At 50% IoU, recall for objects covering at most 1% of the image rose from 49.38% to 51.25%. Both precision and recall fell slightly at 75% IoU, so this pass remains optional.
+
+At 50% IoU, paired 95% bootstrap intervals in percentage points were -0.18 to +2.13 for precision and +0.31 to +2.03 for recall. An interval spanning zero leaves the direction of change uncertain.
+
+```bash
+python scripts/multiscale_recovery.py samples/bus.jpg --x960
+python scripts/evaluate_recovery.py --x960 --list-images /path/to/coco
+python scripts/evaluate_recovery.py --x960 --collect /path/to/coco
+python scripts/evaluate_recovery.py --x960
+```
+
 ### Reducing missed detections (optional)
 
 The optional Python mode writes annotated JPEGs and box JSON to `outputs/recall/`; the browser stays unchanged.
