@@ -121,6 +121,49 @@ def test_long_occlusion_retires_track():
     assert tracks == []
 
 
+def test_skipping_frames_cannot_confirm_a_single_detection():
+    tracker = SortTracker(min_hits=3, max_age=0)
+    assert tracker.update([det(moving_box(0))], frame_index=0) == []
+    for frame in (1, 2):
+        assert tracker.predict_only(frame_index=frame) == []
+    track, = tracker.tracks
+    assert (track.age, track.hits, track.time_since_update, track.last_frame) == (3, 1, 2, 0)
+    assert tracker.update([det(moving_box(3))], frame_index=3) == []
+    tracker.predict_only()
+    tracker.predict_only()
+    visible, = tracker.update([det(moving_box(6))])
+    assert (visible.track_id, visible.hits, visible.last_frame) == (1, 3, 6)
+
+
+def test_predictions_follow_motion_without_updating_detection_history():
+    tracker = SortTracker(min_hits=2)
+    tracker.update([det(moving_box(0))], frame_index=0)
+    track, = tracker.update([det(moving_box(1), score=0.5)])
+    center, score = track.center(), track.score
+    predicted, = tracker.predict_only()
+    assert predicted.center()[0] > center[0]
+    assert predicted.trail[-1] == predicted.center()
+    assert (predicted.hits, predicted.last_frame, predicted.score) == (2, 1, score)
+    observed, = tracker.update([det(moving_box(3))])
+    assert (observed.track_id, observed.hits, observed.age) == (1, 3, 4)
+
+
+def test_skips_cannot_revive_a_miss_or_exhaust_the_miss_budget():
+    tracker = SortTracker(min_hits=1, max_age=1)
+    tracker.update([det(moving_box(0))], frame_index=0)
+    assert tracker.update([]) == []
+    assert tracker.predict_only() == []
+    assert tracker.predict_only() == []
+    recovered, = tracker.update([det(moving_box(4))])
+    assert recovered.track_id == 1
+    assert len(tracker.predict_only()) == 1
+    tracker.update([])
+    tracker.predict_only()
+    assert len(tracker.tracks) == 1
+    tracker.update([])
+    assert tracker.tracks == []
+
+
 def test_summary_shape():
     tracker = SortTracker()
     for frame in range(6):
