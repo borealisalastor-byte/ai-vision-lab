@@ -15,7 +15,7 @@ def labels(path, mapping):
             yield mapping[int(c)], x, y, w, h
 
 
-def sample(root, mapping, *, holdout=False):
+def sample(root, mapping, *, holdout=False, x960=False):
     files = sorted((root / "labels/val2017").glob("*.txt"))
     eligible = [
         p
@@ -23,34 +23,47 @@ def sample(root, mapping, *, holdout=False):
         if sum(w * h <= 0.01 for _, _, _, w, h in labels(p, mapping)) >= 2
     ]
     pilot = random.Random(2026).sample(eligible, 48)
-    if not holdout:
+    if not (holdout or x960):
         return pilot
     excluded = set(pilot)
     paths = random.Random(2027).sample([p for p in eligible if p not in excluded], 96)
     # Seed 2027 was used to revise the fusion rule after the pilot.
     excluded.update(paths)
     paths = random.Random(2028).sample([p for p in eligible if p not in excluded], 96)
-    verify_holdout([p.stem + ".jpg" for p in paths])
+    if x960:
+        excluded.update(paths)
+        paths = random.Random(2029).sample(
+            [p for p in eligible if p not in excluded], 96
+        )
+    verify_holdout([p.stem + ".jpg" for p in paths], x960=x960)
     return paths
 
 
-def verify_holdout(names):
+def verify_holdout(names, *, x960=False):
     """Fail before inference or scoring if the fixed sample has changed."""
     digest = hashlib.sha256("\n".join(sorted(names)).encode()).hexdigest()
-    if digest != "96d5f88ebbef403a2071b0575d493cd58c027191695a7ebe0ae221fad03e8b4f":
-        raise ValueError("expected the complete disjoint seed-2028 COCO sample")
+    seed = 2029 if x960 else 2028
+    expected = {
+        2028: "96d5f88ebbef403a2071b0575d493cd58c027191695a7ebe0ae221fad03e8b4f",
+        2029: "8553943c63a642d4f4ab1424ec2309bbe6e807155386fb067fffb354c4879724",
+    }
+    if digest != expected[seed]:
+        raise ValueError(f"expected the complete disjoint seed-{seed} COCO sample")
 
 
-def collect(root, output, *, holdout=False):
+def collect(root, output, *, holdout=False, x960=False):
     import torch
     from dual_detect import detect, model_for
     from recall import COCO_TO_VESTRA, Detector, HybridDetector, Image, auxiliary
 
-    paths = sample(root, COCO_TO_VESTRA, holdout=holdout)
+    paths = sample(root, COCO_TO_VESTRA, holdout=holdout, x960=x960)
     xmodel, mmodel = model_for("x"), model_for("m")
     torch.set_num_threads(2)
-    hybrid = HybridDetector("models/omni191.onnx", "models/coco.onnx", num_threads=1)
-    large = Detector("models/coco.onnx", size=960, num_threads=1)
+    if not x960:
+        hybrid = HybridDetector(
+            "models/omni191.onnx", "models/coco.onnx", num_threads=1
+        )
+        large = Detector("models/coco.onnx", size=960, num_threads=1)
     records = []
     for label in paths:
         path = root / "images/val2017" / (label.stem + ".jpg")
@@ -79,6 +92,12 @@ def collect(root, output, *, holdout=False):
                 "height": height,
                 "truth": truth,
             }
+            if x960:
+                detail = detect(mmodel, path, imgsz=1152, rect=True)
+                extra = detect(xmodel, path, imgsz=960, rect=True)
+                records.append((row, x, m, detail, extra))
+                print(path.name, flush=True)
+                continue
             raw = [
                 {"box": d.box, "score": d.score, "class_id": d.class_id}
                 for d in hybrid.detect(im, 0.15, 0.45)[0]
@@ -147,17 +166,36 @@ def compare(data, threshold):
 
 
 def compare_multiscale(data, threshold):
+    from multiscale_recovery import fuse
+    from small_recovery import CONFIG, recover
+
+    def pairs():
+        for row, x, groups, detail in data:
+            base = recover(x, groups, *CONFIG, row["width"] * row["height"])
+            yield row, base, fuse(x, groups[0], detail)
+
+    return paired_metrics(pairs(), threshold, ("recovery", "multiscale"))
+
+
+def compare_x960(data, threshold):
+    from multiscale_recovery import fuse
+
+    pairs = (
+        (row, fuse(x, m, detail), fuse(x, m, detail, x960=extra))
+        for row, x, m, detail, extra in data
+    )
+    return paired_metrics(pairs, threshold, ("multiscale", "x960"))
+
+
+def paired_metrics(pairs, threshold, names):
     """Re-match each detector independently, then bootstrap paired photos."""
     import numpy as np
-    from multiscale_recovery import fuse
-    from small_recovery import CONFIG, Scene, recover
+    from scene_experiment import Scene
 
     from scene_reasoning import match_candidates
 
     counts = []
-    for row, x, groups, detail in data:
-        base = recover(x, groups, *CONFIG, row["width"] * row["height"])
-        new = fuse(x, groups[0], detail)
+    for row, base, new in pairs:
         stats = [len(row["truth"])]
         for boxes in (base, new):
             scene = Scene.from_dict(dict(row, detections=boxes))
@@ -180,7 +218,7 @@ def compare_multiscale(data, threshold):
 
     labels = ("precision", "recall", "f1")
     report = {}
-    for name, start in (("recovery", 1), ("multiscale", 3)):
+    for name, start in zip(names, (1, 3)):
         p, r, f = metrics(counts.sum(axis=0), start)
         report[name] = {
             "precision": f"{p:.2%}",
@@ -218,41 +256,56 @@ def main():
         type=Path,
         help="List the selected image names using the full val2017 labels",
     )
-    parser.add_argument(
+    comparisons = parser.add_mutually_exclusive_group()
+    comparisons.add_argument(
+        "--x960",
+        action="store_true",
+        help="compare multiscale fusion with and without the 960 px X pass on seed 2029",
+    )
+    comparisons.add_argument(
         "--holdout",
         action="store_true",
         help="compare Small Recovery and multiscale on the disjoint seed-2028 sample",
     )
     parser.add_argument("--cache", type=Path)
     args = parser.parse_args()
-    if args.cache is None:
-        args.cache = Path(
-            "outputs/holdout-2028.json" if args.holdout else "outputs/val-recovery.json"
-        )
+    if args.x960:
+        filename, compare_fn = "x960-2029.json", compare_x960
+    elif args.holdout:
+        filename, compare_fn = "holdout-2028.json", compare_multiscale
+    else:
+        filename, compare_fn = "val-recovery.json", compare
+    cache = args.cache or Path("outputs") / filename
     if args.list_images:
         from recall import COCO_TO_VESTRA
 
-        for path in sample(args.list_images, COCO_TO_VESTRA, holdout=args.holdout):
+        for path in sample(
+            args.list_images, COCO_TO_VESTRA, holdout=args.holdout, x960=args.x960
+        ):
             print(path.stem + ".jpg")
         return
     data = (
-        collect(args.collect, args.cache, holdout=args.holdout)
+        collect(args.collect, cache, holdout=args.holdout, x960=args.x960)
         if args.collect
-        else json.loads(args.cache.read_text())
+        else json.loads(cache.read_text())
     )
-    if args.holdout:
-        verify_holdout([record[0]["image_id"] for record in data])
-        if any(len(record) != 4 or len(record[2]) != 5 for record in data):
+    if args.x960 or args.holdout:
+        try:
+            verify_holdout([record[0]["image_id"] for record in data], x960=args.x960)
+        except (ValueError, IndexError, TypeError, KeyError) as error:
+            parser.error(f"invalid sample in {cache} ({error})")
+        if args.x960 and any(
+            len(record) != 5 or not all(isinstance(group, list) for group in record[1:])
+            for record in data
+        ):
+            parser.error("expected four views for the X960 comparison")
+        if args.holdout and any(
+            len(record) != 4 or len(record[2]) != 5 for record in data
+        ):
             parser.error("expected all model views and high-resolution detections")
-        print(
-            json.dumps(
-                {f"{t:.0%}": compare_multiscale(data, t) for t in (0.5, 0.75)}, indent=2
-            )
-        )
-        return
-    if len(data) != 48 or len({row["image_id"] for row, _, _ in data}) != 48:
+    elif len(data) != 48 or len({row["image_id"] for row, _, _ in data}) != 48:
         parser.error("expected the full sample of 48 distinct images")
-    print(json.dumps({f"{t:.0%}": compare(data, t) for t in (0.5, 0.75)}, indent=2))
+    print(json.dumps({f"{t:.0%}": compare_fn(data, t) for t in (0.5, 0.75)}, indent=2))
 
 
 if __name__ == "__main__":
