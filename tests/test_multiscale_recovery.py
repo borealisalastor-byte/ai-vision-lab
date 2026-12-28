@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-from evaluate_recovery import compare_multiscale, verify_holdout
+from evaluate_recovery import compare_multiscale, compare_x960, verify_holdout
 from multiscale_recovery import clusters, fuse, photo
 
 
@@ -83,6 +83,55 @@ class MultiscaleTests(unittest.TestCase):
                 call("medium", "file.jpg", imgsz=1152, rect=True),
             ],
         )
+
+    def test_extra_scale_reuses_x_model_and_maps_to_original_image(self):
+        dual = MagicMock()
+        dual.model_for.side_effect = ["large", "medium"]
+        dual.detect.side_effect = [[box(0.9)], [box(0.9, 4)], [box(0.9)], [box(0.9)]]
+        with patch.dict(sys.modules, {"dual_detect": dual}):
+            (result,) = photo("file.jpg", x960=True)
+        self.assertEqual(dual.model_for.call_args_list, [call("x"), call("m")])
+        self.assertEqual(
+            dual.detect.call_args_list,
+            [
+                call("large", "file.jpg"),
+                call("large", "file.jpg", imgsz=960, rect=True),
+                call("medium", "file.jpg"),
+                call("medium", "file.jpg", imgsz=1152, rect=True),
+            ],
+        )
+        self.assertAlmostEqual(result["score"], 0.9)
+        self.assertTrue(0 < result["box"][0] < 4)
+
+    def test_missing_pass_is_distinct_from_empty_predictions(self):
+        views = [[box(0.53)], [], []]
+        self.assertEqual(fuse(*views), fuse(*views, x960=None))
+        self.assertEqual(len(fuse(*views)), 1)
+        self.assertFalse(fuse(*views, x960=[]))
+
+    def test_extra_scale_can_restore_a_miss_and_drop_a_false_positive(self):
+        row = {
+            "image_id": "photo.jpg",
+            "group": "photo",
+            "width": 500,
+            "height": 300,
+            "truth": [box(1), box(1, 100)],
+        }
+        x = [box(0.9), box(0.53, 50), box(0.3, 100)]
+        m = [box(0.9), box(0.28, 100)]
+        extra = [box(0.9), box(0.92, 100)]
+        data = [(row, x, m, m, extra)]
+        original = copy.deepcopy(data)
+        report = compare_x960(data, 0.5)
+        self.assertEqual(report["multiscale"]["precision"], "50.00%")
+        self.assertEqual(report["multiscale"]["recall"], "50.00%")
+        self.assertEqual(report["x960"]["precision"], "100.00%")
+        self.assertEqual(report["x960"]["recall"], "100.00%")
+        self.assertEqual(data, original)
+
+    def test_extra_scale_rejects_wrong_manifest(self):
+        with self.assertRaisesRegex(ValueError, "2029"):
+            verify_holdout(["a.jpg"] * 96, x960=True)
 
     def test_paired_scoring_rematches_and_counts_misses(self):
         row = {
