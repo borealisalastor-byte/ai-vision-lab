@@ -50,7 +50,7 @@ self.onmessage = async function (event) {
       var results = await session.run({ images: tensor });
       var t2 = now();
       var output = results[Object.keys(results)[0]];
-      var detections = VestraCore.decode(output, msg.scale, msg.padX, msg.padY, msg.conf, msg.iou, 100);
+      var detections = VestraCore.decode(output, msg.scale, msg.padX, msg.padY, msg.conf, msg.iou, 100, msg);
       if (msg.mode === "fast") detections = VestraCore.mapClasses(detections, msg.classMap || {});
       var t3 = now();
       self.postMessage({

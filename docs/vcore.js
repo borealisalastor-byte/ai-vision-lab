@@ -52,9 +52,12 @@
 
   /**
    * Decode a YOLO-style (1, 4 + classes, anchors) output into image-space boxes.
+   * Pass the original frame bounds (width, height) to exclude letterbox padding.
    * Returns [{cls, score, box:[x1,y1,x2,y2]}] sorted by score.
    */
-  function decode(output, scale, padX, padY, confThreshold, iouThreshold, maxDetections) {
+  function decode(output, scale, padX, padY, confThreshold, iouThreshold, maxDetections, bounds) {
+    var width = bounds && bounds.width != null ? bounds.width : Infinity;
+    var height = bounds && bounds.height != null ? bounds.height : Infinity;
     var dims = output.dims;
     var channels = dims[1];
     var anchors = dims[2];
@@ -65,23 +68,23 @@
       var bestScore = 0;
       for (var c = 4; c < channels; c += 1) {
         var score = data[c * anchors + i];
+        if (!Number.isFinite(score)) { bestScore = NaN; break; }
         if (score > bestScore) { bestScore = score; best = c - 4; }
       }
-      if (bestScore < confThreshold) continue;
+      if (!Number.isFinite(bestScore) || bestScore < confThreshold) continue;
       var cx = data[i];
       var cy = data[anchors + i];
       var w = data[anchors * 2 + i];
       var h = data[anchors * 3 + i];
-      candidates.push({
-        cls: best,
-        score: bestScore,
-        box: [
-          (cx - w / 2 - padX) / scale,
-          (cy - h / 2 - padY) / scale,
-          (cx + w / 2 - padX) / scale,
-          (cy + h / 2 - padY) / scale,
-        ],
-      });
+      if (!Number.isFinite(cx) || !Number.isFinite(cy) || !Number.isFinite(w) || !Number.isFinite(h)) continue;
+
+      // Only visible pixels should affect IoU or count toward the detection limit.
+      var x1 = Math.max(0, (cx - w / 2 - padX) / scale);
+      var y1 = Math.max(0, (cy - h / 2 - padY) / scale);
+      var x2 = Math.min(width, (cx + w / 2 - padX) / scale);
+      var y2 = Math.min(height, (cy + h / 2 - padY) / scale);
+      if (x2 <= x1 || y2 <= y1) continue;
+      candidates.push({ cls: best, score: bestScore, box: [x1, y1, x2, y2] });
     }
 
     candidates.sort(function (a, b) { return b.score - a.score; });

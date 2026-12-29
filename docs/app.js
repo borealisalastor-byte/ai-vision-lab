@@ -445,7 +445,7 @@
   function currentSize() { return state.mode === "full" ? 480 : 640; }
 
   function decodeOutput(output, meta, threshold) {
-    var dets = Core.decode(output, meta.scale, meta.padX, meta.padY, threshold, 0.45, 100);
+    var dets = Core.decode(output, meta.scale, meta.padX, meta.padY, threshold, 0.45, 100, meta);
     if (state.mode === "fast") dets = Core.mapClasses(dets, COCO_MAP);
     dets.sort(function (a, b) { return b.score - a.score; });
     return dets;
@@ -732,6 +732,8 @@
         scale: frame.scale,
         padX: frame.padX,
         padY: frame.padY,
+        width: frame.width,
+        height: frame.height,
         buffer: frame.imageData.data.buffer,
       }, [frame.imageData.data.buffer]);
     });
@@ -870,7 +872,7 @@
     var results = await state.session.run({ images: tensor });
     var output = results[Object.keys(results)[0]];
     var dets = Core.mapClasses(
-      Core.decode(output, frame.scale, frame.padX, frame.padY, threshold, 0.45, 100), COCO_MAP
+      Core.decode(output, frame.scale, frame.padX, frame.padY, threshold, 0.45, 100, frame), COCO_MAP
     );
     live.detectMs = performance.now() - t1;
     return dets;
