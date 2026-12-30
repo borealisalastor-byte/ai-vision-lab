@@ -20,7 +20,7 @@
   }
 
   /** Draw a source (image or video frame) into a size x size letterboxed canvas. */
-  function letterbox(source, size) {
+  function letterbox(source, size, mirror) {
     var canvas = document.createElement("canvas");
     canvas.width = size;
     canvas.height = size;
@@ -34,6 +34,10 @@
     var h = Math.round(sh * scale);
     var padX = (size - w) / 2;
     var padY = (size - h) / 2;
+    if (mirror) {
+      ctx.translate(size, 0);
+      ctx.scale(-1, 1);
+    }
     ctx.drawImage(source, padX, padY, w, h);
     return { canvas: canvas, ctx: ctx, scale: scale, padX: padX, padY: padY, width: sw, height: sh };
   }
@@ -87,6 +91,10 @@
       candidates.push({ cls: best, score: bestScore, box: [x1, y1, x2, y2] });
     }
 
+    return suppress(candidates, iouThreshold, maxDetections);
+  }
+
+  function suppress(candidates, iouThreshold, maxDetections) {
     candidates.sort(function (a, b) { return b.score - a.score; });
     var kept = [];
     var byClass = {};
@@ -104,6 +112,45 @@
       if (kept.length >= (maxDetections || 100)) break;
     }
     return kept;
+  }
+
+  /** Combine score-sorted detections from the original and a mirrored photo. */
+  function fuseDetail(base, mirrored, width, threshold) {
+    var other = mirrored.map(function (d) {
+      var b = d.box;
+      return { cls: d.cls, score: d.score, box: [width - b[2], b[1], width - b[0], b[3]] };
+    });
+    var used = new Set();
+    var candidates = [];
+
+    // A missing view votes zero. Scale the mean by agreement, from 0.75
+    // at the match boundary (or no match) to 1 for identical boxes.
+    var minOverlap = 0.5;
+    function add(first, second, overlap) {
+      var total = first.score + (second ? second.score : 0);
+      var score = (total / 2) * ((1 + overlap) / 2);
+      if (score < threshold) return;
+      var box = second ? first.box.map(function (x, i) {
+        return (x * first.score + second.box[i] * second.score) / total;
+      }) : first.box.slice();
+      candidates.push({ cls: first.cls, score: score, box: box });
+    }
+
+    base.forEach(function (d) {
+      var best = null;
+      var overlap = minOverlap;
+      other.forEach(function (e) {
+        if (d.cls !== e.cls || used.has(e)) return;
+        var value = iou(d.box, e.box);
+        if (value >= overlap) { best = e; overlap = value; }
+      });
+      if (best) used.add(best);
+      add(d, best, overlap);
+    });
+    other.forEach(function (e) {
+      if (!used.has(e)) add(e, null, minOverlap);
+    });
+    return suppress(candidates, 0.45, 100);
   }
 
   /** Map COCO class indices onto the 191-class label space (fast mode). */
@@ -246,6 +293,7 @@
     letterbox: letterbox,
     rgbaToTensor: rgbaToTensor,
     decode: decode,
+    fuseDetail: fuseDetail,
     mapClasses: mapClasses,
     Tracker: Tracker,
   };
