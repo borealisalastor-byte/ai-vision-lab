@@ -95,6 +95,8 @@ The Python dependencies are split by use case:
 | **Live camera** | Use a webcam or the bundled demo clip. Frames are analysed in a Web Worker while the page keeps rendering at display refresh rate. Each object gets a persistent ID, a fading motion trail and a display smoother between detections. |
 | **Batch** | Queue several photos, press `Scan all`, and watch each image get scanned and summarised: total objects, distinct classes, wall time and per-image latency. One CSV covers the whole batch. |
 
+Choose **Detail** in Image to rescan the current photo. For a batch, select **Detail** and press **Scan all** again. [Compare accuracy and runtime](#detail-mode-for-photos).
+
 ## Showcase
 
 These still frames are produced by the hybrid detector at confidence 0.25. The [tracking contact sheet](#tracking) shows how IDs persist through the bus sequence.
@@ -113,7 +115,7 @@ These still frames are produced by the hybrid detector at confidence 0.25. The [
 ![Detection pipeline](docs/assets/detection_pipeline.png)
 
 1. **Letterbox** — aspect ratio preserved, padded and normalized in a canvas; no server round trip.
-2. **Two detectors** — `YOLO11n` (COCO, 11 MB) covers people and common objects; `YOLO-World v2-S` (open vocabulary, 51 MB) covers the 191-class list. Person boxes from the COCO model are merged with the world-model output.
+2. **Two detectors** — Fast and Detail use `YOLO11n` (11 MB) for the 32 classes shared by COCO and Vestra. Full loads `YOLO-World v2-S` (51 MB) for all 191 classes.
 3. **Decode + class-aware NMS** — the raw `(1, C, A)` tensor becomes boxes, scores and classes; overlaps are suppressed per class so a mug and a bowl can coexist.
 4. **Track (live mode)** — Kalman prediction, Hungarian matching, ID lifecycle and motion trails.
 
@@ -149,6 +151,31 @@ The browser uses a lighter version of the same idea in [`docs/vcore.js`](docs/vc
 ## Accuracy and performance
 
 All numbers below are produced by scripts in this repository.
+
+### Detail mode for photos
+
+Fast runs once at 640 px. Detail adds a mirrored 960 px pass with the same weights. It pairs boxes of the same class at IoU ≥ 50%, weights their coordinates by confidence and lowers the score when the boxes disagree. A missing view contributes zero. The slider filters the combined scores. JSON exports record the mode. Fast remains the default and live tracking stays single-pass.
+
+| Mode | IoU | Precision | Recall | Small-object recall | Miss rate | F1 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Fast | 50% | 77.75% | 47.00% | 31.17% | 53.00% | 58.59% |
+| Detail | 50% | 81.43% | 49.01% | 34.17% | 50.99% | 61.19% |
+| Fast | 75% | 60.59% | 36.63% | 21.03% | 63.37% | 45.66% |
+| Detail | 75% | 66.65% | 40.11% | 25.42% | 59.89% | 50.08% |
+
+We fixed the score threshold at 25% and matched predictions one-to-one within each class. Each of the 512 COCO val2017 photos contains at least two mapped objects covering at most 1% of the frame each. Small-object recall uses that cutoff. The other metrics cover all mapped objects on these photos. Results apply to this targeted sample.
+
+We excluded the four development sets (seeds 2026–2029) before drawing two disjoint sets with seeds 2030 and 2031. At 50% IoU, paired 95% bootstrap intervals for the gains were +2.63 to +4.78 percentage points for precision and +1.29 to +2.74 for recall (10,000 resamples by photo).
+
+The table uses Pillow, NumPy, CPU ONNX Runtime and the Studio JavaScript decoder in Node.js. A separate Chromium check on the first 32 photos from each set used the Batch UI and WebAssembly. At 50% IoU, precision rose from 78.99% to 83.17% and recall from 46.71% to 51.05%. The batch took 42 s in Fast and 124 s in Detail on the test machine. Timing varies by device.
+
+Put the complete [YOLO labels](https://github.com/ultralytics/assets/releases/download/v0.0.0/coco2017labels.zip) in `labels/val2017` and the listed photos in `images/val2017` under the same COCO root.
+
+```bash
+node --test tests/test_vcore.js
+python scripts/evaluate_browser.py /path/to/coco --list-images
+python scripts/evaluate_browser.py /path/to/coco
+```
 
 ### Latency
 
