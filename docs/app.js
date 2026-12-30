@@ -30,10 +30,10 @@
       "status.ready": "Model ready · local inference",
       "status.error": "Model failed to load — check your network and reload",
       "status.loadingFull": "Loading the 191-class model…",
-      "status.fullFailed": "191-class model failed to load — staying in fast mode",
+      "status.scanFailed": "Scan failed. Try Fast mode or a different image.",
       "demo.choose": "Choose or drop a photo",
       "drop.title": "Click to choose an image, or drag it here",
-      "drop.sub": "JPG / PNG / WebP · resized to 480–640 px internally",
+      "drop.sub": "JPG / PNG / WebP · resized to 480–960 px internally",
       "controls.confidence": "Confidence threshold",
       "samples.title": "Or try a sample scene",
       "result.title": "Detected objects",
@@ -42,7 +42,9 @@
       "export.json": "Export JSON",
       "export.csv": "Export CSV",
       "latency": "Inference {ms} ms",
-      "mode.fast": "Fast · COCO 80",
+      "mode.fast": "Fast · 640 px",
+      "mode.detail": "Detail · 640 + 960 px",
+      "mode.label": "Detection mode",
       "mode.full": "Full · 191 classes",
       "live.source": "Video source",
       "live.camera": "Start camera",
@@ -94,7 +96,7 @@
       "how.1.title": "Letterbox, on the client",
       "how.1.text": "Each frame is resized to a square with its aspect ratio preserved, padded and normalized in a canvas — no server round trip.",
       "how.2.title": "Two detectors, one label set",
-      "how.2.text": "A fast COCO model handles people and common objects; the 191-class open-vocabulary model covers everything else. Their boxes are fused with class-aware NMS.",
+      "how.2.text": "Fast runs once. Detail checks a larger, mirrored view with the same model to find small objects. Full loads a separate detector for 191 classes.",
       "how.3.title": "Decode and non-maximum suppression",
       "how.3.text": "The raw (1, 84, 8400) tensor becomes boxes, scores and classes, filtered per class so a mug and a bowl can overlap.",
       "how.4.title": "Kalman ids, not blinkers",
@@ -134,10 +136,10 @@
       "status.ready": "模型就绪 · 本地推理",
       "status.error": "模型加载失败，请检查网络后刷新",
       "status.loadingFull": "正在加载 191 类模型…",
-      "status.fullFailed": "191 类模型加载失败，已回退到快速模式",
+      "status.scanFailed": "检测失败，请尝试快速模式或换一张图片。",
       "demo.choose": "选择或拖入一张照片",
       "drop.title": "点击选择图片，或直接拖进来",
-      "drop.sub": "支持 JPG / PNG / WebP，内部缩放到 480–640 像素",
+      "drop.sub": "支持 JPG / PNG / WebP，内部缩放到 480–960 像素",
       "controls.confidence": "置信度阈值",
       "samples.title": "或者试试示例场景",
       "result.title": "识别到的物体",
@@ -146,7 +148,9 @@
       "export.json": "导出 JSON",
       "export.csv": "导出 CSV",
       "latency": "推理 {ms} 毫秒",
-      "mode.fast": "快速 · COCO 80 类",
+      "mode.fast": "快速 · 640 像素",
+      "mode.detail": "细节增强 · 640 + 960 像素",
+      "mode.label": "检测模式",
       "mode.full": "完整 · 191 类",
       "live.source": "视频来源",
       "live.camera": "打开摄像头",
@@ -198,7 +202,7 @@
       "how.1.title": "浏览器内预处理",
       "how.1.text": "每一帧在画布里保持比例缩放、填充并归一化，不需要任何服务器往返。",
       "how.2.title": "两个检测器，一套标签",
-      "how.2.text": "轻量 COCO 模型负责人与常见物体，191 类开放词表模型覆盖其余类别，两者用按类别的 NMS 融合。",
+      "how.2.text": "快速模式只检测一次。细节增强用同一个模型复查高分辨率镜像，帮助找出小目标。完整模式另加载一个覆盖 191 类的模型。",
       "how.3.title": "解码与极大值抑制",
       "how.3.text": "原始 (1, 84, 8400) 张量被解码成框、分数与类别，并按类别过滤，杯子与碗可以重叠存在。",
       "how.4.title": "用卡尔曼维持编号",
@@ -224,7 +228,7 @@
   var state = {
     lang: "en",
     ready: false,
-    busy: false,
+    pendingPhoto: null,
     mode: "fast",
     image: null,
     imageName: "image",
@@ -271,7 +275,7 @@
     var refs = {
       status: "status", latency: "latency", canvas: "canvas", empty: "empty", objects: "objects",
       count: "count", samples: "samples", dropzone: "dropzone", file: "file", conf: "conf",
-      confValue: "conf-value", langToggle: "lang-toggle", mode: "mode-toggle",
+      confValue: "conf-value", langToggle: "lang-toggle", mode: "mode-toggle", batchMode: "batch-mode",
       historyGrid: "history-grid", historyEmpty: "history-empty", historyNote: "history-note",
       historyClear: "history-clear", studioStatus: "studio-status", insight: "insight", hud: "hud",
       exportJson: "export-json", exportCsv: "export-csv", paneImage: "pane-image",
@@ -354,6 +358,8 @@
     document.querySelectorAll("[data-i18n-html]").forEach(function (node) {
       node.innerHTML = t(node.dataset.i18nHtml);
     });
+    el.mode.setAttribute("aria-label", t("mode.label"));
+    el.batchMode.setAttribute("aria-label", t("mode.label"));
     el.langToggle.textContent = t("langButton");
     if (state.ready) setStatus(t("status.ready"), "ready");
     renderSamples();
@@ -416,64 +422,86 @@
         executionProviders: ["wasm"],
         graphOptimizationLevel: "all",
       });
-      state.mode = "fast";
       state.ready = true;
       setStatus(t("status.ready"), "ready");
-      el.mode.textContent = t("mode.fast");
+      if (state.pendingPhoto) runImage(state.pendingPhoto);
     } catch (error) {
       setStatus(t("status.error") + " (" + ((error && error.message) || error) + ")", "error");
     }
   }
 
-  async function loadFullModel() {
-    if (state.mode === "full" || state.busy) return;
-    setStatus(t("status.loadingFull"), "");
-    try {
-      state.session = await ort.InferenceSession.create("assets/omni191.onnx", {
+  // Keep the COCO session for Fast, Detail and the live fallback.
+  var fullSession;
+  function photoSession(mode) {
+    if (mode !== "full") return state.session;
+    if (!fullSession) {
+      setStatus(t("status.loadingFull"), "");
+      fullSession = ort.InferenceSession.create("assets/omni191.onnx", {
         executionProviders: ["wasm"],
         graphOptimizationLevel: "all",
+      }).catch(function (error) {
+        fullSession = null;
+        throw error;
       });
-      state.mode = "full";
-      el.mode.textContent = t("mode.full");
-      setStatus(t("status.ready"), "ready");
-    } catch (error) {
-      setStatus(t("status.fullFailed"), "error");
     }
+    return fullSession;
   }
 
   // -------------------------------------------------------------- image mode
-  function currentSize() { return state.mode === "full" ? 480 : 640; }
+  async function scanPhoto(image, mode, threshold) {
+    var session = await photoSession(mode);
+    var detail = mode === "detail";
+    var size = mode === "full" ? 480 : 640;
+    var timing = { pre: 0, infer: 0, post: 0, size: detail ? "640 + 960" : size };
 
-  function decodeOutput(output, meta, threshold) {
-    var dets = Core.decode(output, meta.scale, meta.padX, meta.padY, threshold, 0.45, 100, meta);
-    if (state.mode === "fast") dets = Core.mapClasses(dets, COCO_MAP);
-    dets.sort(function (a, b) { return b.score - a.score; });
-    return dets;
-  }
-
-  async function runImage(image, options) {
-    options = options || {};
-    if (!state.ready || state.busy || !image) return;
-    state.busy = true;
-    try {
-      if (options.cache !== false) state.image = image;
-      var threshold = parseFloat(el.conf.value);
-      var size = currentSize();
+    async function pass(px, mirror) {
       var t0 = performance.now();
-      var box = Core.letterbox(image, size);
+      var box = Core.letterbox(image, px, mirror);
+      var rgba = box.ctx.getImageData(0, 0, px, px).data;
+      var tensor = new ort.Tensor("float32", Core.rgbaToTensor(rgba, px), [1, 3, px, px]);
       var t1 = performance.now();
-      var rgba = box.ctx.getImageData(0, 0, size, size).data;
-      var tensor = new ort.Tensor("float32", Core.rgbaToTensor(rgba, size), [1, 3, size, size]);
-      var results = await state.session.run({ images: tensor });
+      var results = await session.run({ images: tensor });
       var t2 = performance.now();
       var output = results[Object.keys(results)[0]];
-      var dets = decodeOutput(output, box, threshold);
-      var t3 = performance.now();
+      // Keep weaker matches until both views have voted.
+      var dets = Core.decode(output, box.scale, box.padX, box.padY,
+        detail ? 0.05 : threshold, 0.45, 100, box);
+      if (mode !== "full") dets = Core.mapClasses(dets, COCO_MAP);
+      timing.pre += t1 - t0;
+      timing.infer += t2 - t1;
+      timing.post += performance.now() - t2;
+      return dets;
+    }
 
+    var dets = await pass(size, false);
+    if (detail) {
+      var mirrored = await pass(960, true);
+      var start = performance.now();
+      dets = Core.fuseDetail(dets, mirrored, image.width, threshold);
+      timing.post += performance.now() - start;
+    }
+    return { detections: dets, timing: timing };
+  }
+
+  async function runImage(photo) {
+    if (!photo || !photo.image) return;
+    // Only the latest request may replace the displayed photo or its export.
+    var request = Object.assign({}, photo);
+    state.pendingPhoto = request;
+    if (!state.ready) return;
+    var mode = el.mode.value;
+    el.exportJson.disabled = el.exportCsv.disabled = true;
+    try {
+      var result = await scanPhoto(photo.image, mode, parseFloat(el.conf.value));
+      if (state.pendingPhoto !== request) return;
+      var dets = result.detections;
+      state.image = photo.image;
+      state.imageName = photo.name;
+      state.mode = mode;
       state.detections = dets;
-      state.elapsed = t2 - t1;
-      state.timing = { pre: t1 - t0, infer: t2 - t1, post: t3 - t2, size: size };
-
+      state.timing = result.timing;
+      state.elapsed = result.timing.infer;
+      setStatus(t("status.ready"), "ready");
       el.latency.textContent = t("latency", { ms: state.elapsed.toFixed(1) });
       el.count.textContent = dets.length;
       el.empty.style.display = "none";
@@ -482,12 +510,20 @@
       renderInsight(dets);
       renderAnalytics(dets, state.timing);
       updateHud();
+      if (photo.archive) archiveUpload(photo.image, photo.name);
     } catch (error) {
+      if (state.pendingPhoto !== request) return;
       console.error(error);
-      setStatus(t("status.error"), "error");
+      el.mode.value = state.mode;
+      setStatus(t("status.scanFailed"), "error");
     } finally {
-      state.busy = false;
+      if (state.pendingPhoto === request) state.pendingPhoto = null;
+      if (!state.pendingPhoto) el.exportJson.disabled = el.exportCsv.disabled = false;
     }
+  }
+
+  function rerunImage() {
+    return runImage(state.pendingPhoto || { image: state.image, name: state.imageName });
   }
 
   function stageSize(image) {
@@ -655,7 +691,7 @@
   }
 
   function exportCurrent(format) {
-    if (!state.detections.length) return;
+    if (state.pendingPhoto || !state.detections.length) return;
     var stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
     if (format === "json") {
       download("vestra-" + stamp + ".json", JSON.stringify({
@@ -1025,10 +1061,16 @@
 
   async function runBatch() {
     if (batch.running) return;
-    var pending = batch.items.filter(function (item) { return item.status !== "done"; });
+    var mode = el.batchMode.value;
+    var threshold = parseFloat(el.conf.value);
+    var pending = batch.items.filter(function (item) {
+      return item.status !== "done" || item.mode !== mode || item.threshold !== threshold;
+    });
     if (!pending.length) return;
     if (!state.ready) { setStatus(t("status.loading"), ""); return; }
     batch.running = true;
+    el.batchMode.disabled = true;
+    el.batchClear.disabled = true;
     el.batchRun.disabled = true;
     var started = performance.now();
 
@@ -1039,15 +1081,12 @@
       await sleep(0);
       try {
         var image = await loadImage(item.url);
-        var size = currentSize();
-        var box = Core.letterbox(image, size);
-        var rgba = box.ctx.getImageData(0, 0, size, size).data;
-        var tensor = new ort.Tensor("float32", Core.rgbaToTensor(rgba, size), [1, 3, size, size]);
-        var t0 = performance.now();
-        var results = await state.session.run({ images: tensor });
-        var output = results[Object.keys(results)[0]];
-        item.detections = decodeOutput(output, box, parseFloat(el.conf.value));
-        item.ms = performance.now() - t0;
+        var result = await scanPhoto(image, mode, threshold);
+        item.detections = result.detections;
+        item.timing = result.timing;
+        item.ms = result.timing.infer;
+        item.mode = mode;
+        item.threshold = threshold;
         item.width = image.width;
         item.height = image.height;
         item.status = "done";
@@ -1060,6 +1099,13 @@
     }
 
     batch.running = false;
+    el.batchMode.disabled = false;
+    el.batchClear.disabled = false;
+    if (pending.some(function (item) { return item.status === "failed"; })) {
+      setStatus(t("status.scanFailed"), "error");
+    } else {
+      setStatus(t("status.ready"), "ready");
+    }
     el.batchRun.disabled = false;
     renderBatch(performance.now() - started);
   }
@@ -1082,8 +1128,8 @@
     el.batchTime.textContent = elapsed ? (elapsed / 1000).toFixed(1) + " s" : "—";
     el.batchAvg.textContent = done.length ? Math.round(elapsed / done.length) + " ms" : "—";
     el.batchRun.disabled = batch.running || batch.items.length === 0;
-    el.batchCsv.disabled = done.length === 0;
-    el.batchJson.disabled = done.length === 0;
+    el.batchCsv.disabled = batch.running || done.length === 0;
+    el.batchJson.disabled = batch.running || done.length === 0;
 
     if (!batch.items.length) {
       el.batchGrid.innerHTML = '<p class="chart-note">' + t("batch.empty") + "</p>";
@@ -1105,20 +1151,21 @@
       if (item.status === "done") {
         card.querySelector(".thumb").addEventListener("click", function () {
           switchTab("image");
-          state.image = null;
           loadImage(item.url).then(function (image) {
             state.image = image;
+            state.pendingPhoto = null;
+            state.mode = el.mode.value = item.mode;
             state.imageName = item.name;
             state.detections = item.detections;
             state.elapsed = item.ms;
-            state.timing = null;
+            state.timing = item.timing;
             el.count.textContent = item.detections.length;
             el.latency.textContent = t("latency", { ms: item.ms.toFixed(1) });
             el.empty.style.display = "none";
             drawScene();
             renderObjects(item.detections);
             renderInsight(item.detections);
-            renderAnalytics(item.detections, null);
+            renderAnalytics(item.detections, item.timing);
             updateHud();
           });
         });
@@ -1133,7 +1180,7 @@
     var stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
     if (format === "json") {
       download("vestra-batch-" + stamp + ".json", JSON.stringify({
-        mode: state.mode,
+        mode: done[0].mode,
         generated: new Date().toISOString(),
         images: done.map(function (item) {
           return {
@@ -1203,11 +1250,10 @@
 
   async function archiveUpload(image, name) {
     try {
-      var blob = await downscale(image);
       var record = {
         id: Date.now() + "-" + Math.random().toString(36).slice(2, 8),
         ts: Date.now(),
-        blob: blob,
+        blob: null,
         name: name || "upload",
         detections: state.detections.map(function (det) {
           return { box: det.box, score: det.score, cls: det.cls };
@@ -1215,6 +1261,7 @@
         mode: state.mode,
         latency: state.elapsed,
       };
+      record.blob = await downscale(image);
       state.history.unshift(record);
       if (state.history.length > HISTORY_LIMIT) {
         var removed = state.history.splice(HISTORY_LIMIT);
@@ -1263,6 +1310,9 @@
         switchTab("image");
         loadImage(url).then(function (image) {
           state.image = image;
+          state.pendingPhoto = null;
+          state.mode = el.mode.value = record.mode || "fast";
+          state.timing = null;
           state.imageName = record.name || "upload";
           state.detections = record.detections;
           state.elapsed = record.latency || null;
@@ -1330,9 +1380,7 @@
         el.samples.querySelectorAll(".sample").forEach(function (node) { node.classList.remove("active"); });
         button.classList.add("active");
         var image = await loadImage(img.src);
-        state.imageName = item.file;
-        state.image = image;
-        await runImage(image);
+        await runImage({ image: image, name: item.file });
       });
       el.samples.appendChild(button);
     });
@@ -1350,11 +1398,8 @@
       var url = URL.createObjectURL(file);
       try {
         var image = await loadImage(url);
-        state.imageName = file.name;
-        state.image = image;
         el.samples.querySelectorAll(".sample").forEach(function (node) { node.classList.remove("active"); });
-        await runImage(image);
-        await archiveUpload(image, file.name);
+        await runImage({ image: image, name: file.name, archive: true });
       } finally {
         URL.revokeObjectURL(url);
         el.file.value = "";
@@ -1376,22 +1421,27 @@
     el.dropzone.addEventListener("drop", async function (event) {
       var file = event.dataTransfer.files && event.dataTransfer.files[0];
       if (!file) return;
-      var image = await loadImage(URL.createObjectURL(file));
-      state.imageName = file.name;
-      state.image = image;
-      await runImage(image);
-      await archiveUpload(image, file.name);
+      var url = URL.createObjectURL(file);
+      try {
+        var image = await loadImage(url);
+        await runImage({ image: image, name: file.name, archive: true });
+      } finally {
+        URL.revokeObjectURL(url);
+      }
     });
 
     var timer = null;
     el.conf.addEventListener("input", function () {
       el.confValue.textContent = parseFloat(el.conf.value).toFixed(2);
-      if (!state.image || state.tab !== "image") return;
+      if (state.tab !== "image") return;
       clearTimeout(timer);
-      timer = setTimeout(function () { runImage(state.image, { cache: false }); }, 120);
+      timer = setTimeout(rerunImage, 120);
     });
 
-    el.mode.addEventListener("click", function () { if (state.mode === "fast") loadFullModel(); });
+    el.mode.addEventListener("change", function () {
+      clearTimeout(timer);
+      rerunImage();
+    });
     el.historyClear.addEventListener("click", clearHistory);
     el.langToggle.addEventListener("click", function () {
       state.lang = state.lang === "en" ? "zh" : "en";
